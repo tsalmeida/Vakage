@@ -35,6 +35,8 @@ L:\Library\Coding\CSharp\Vakage
 
 ## Working on the app
 
+A change to Vakage, or to any other companion app, is finished only when Tiago can see it the next time he looks at that app. Build, test, install, and relaunch before you stop. Building the source is not the end of the task.
+
 Build, test, publish and install from the repo root:
 
 ```powershell
@@ -108,6 +110,8 @@ Do not copy whole emails or whole prompts into it. Do not leave advice that was 
 Write the field with one small `UPDATE` of `longtext_3`, commit immediately, and stamp `updated_at` (UTC, `YYYY-MM-DDTHH:MM:SS.000000Z`). Open a short-lived connection with pooling off. Re-read the row just before changing it. Never rewrite the database file wholesale. TKHN Sync carries the file.
 
 After editing, stamp **Last rewritten** at the top (the date, and the one-line reason).
+
+*include_attachment* "L:/Vault/Documents/Others/Every-prompt.md"
 
 ## After the work
 
