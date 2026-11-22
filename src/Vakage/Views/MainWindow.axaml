@@ -52,9 +52,15 @@
         <Grid x:Name="ConversationsPanel" ColumnDefinitions="380,12,*">
           <Border Classes="section" Grid.Column="0" Padding="0">
             <DockPanel>
-              <StackPanel DockPanel.Dock="Top" Margin="16,16,16,8" Spacing="2">
-                <TextBlock Classes="heading" Text="Conversations" />
-                <TextBlock Classes="caption" x:Name="ConversationsCaption" TextWrapping="Wrap" />
+              <StackPanel DockPanel.Dock="Top" Margin="16,16,16,8" Spacing="8">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="heading" Text="Conversations" />
+                  <TextBlock Classes="caption" x:Name="ConversationsCaption" TextWrapping="Wrap" />
+                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*">
+                  <TextBlock Grid.Column="0" Classes="caption" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBox Grid.Column="1" x:Name="ConversationSearch" TextChanged="OnConversationSearchChanged" KeyDown="OnConversationSearchKeyDown" />
+                </Grid>
               </StackPanel>
               <ListBox x:Name="ConversationList" SelectionMode="Multiple" Margin="8,0,8,8"
                        SelectionChanged="OnConversationSelectionChanged" />
@@ -82,7 +88,7 @@
                     <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Paperclip}" Text="Media" Hue="amber" />
                   </Button>
                   <Button Classes="pill slate" x:Name="SettingsButton" Click="OnChatSettingsClick" IsEnabled="False"
-                          ToolTip.Tip="This conversation's settings: noisy, separate, delete">
+                          ToolTip.Tip="This conversation's settings: noisy, separate, delete, save as Markdown">
                     <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Gear}" Hue="slate" />
                   </Button>
                 </StackPanel>
@@ -176,11 +182,32 @@
               <Button Classes="pill amber" x:Name="OpenFileButton" Click="OnOpenFileClick" IsEnabled="False" Margin="0,4,8,4">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FolderOpen}" Text="Open" Hue="amber" />
               </Button>
+              <Button Classes="pill amber" x:Name="SelectPageButton" Click="OnSelectPageClick" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Select every file on this page. Shift+click and Ctrl+click still pick one by one.">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Check}" Text="Select page" Hue="amber" />
+              </Button>
+              <Button Classes="pill lime" x:Name="MarkAllImportantButton" Click="OnMarkAllClick" Tag="important" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Mark every file matching these filters, on every page, important. Asks first.">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="All matching important" Hue="lime" />
+              </Button>
+              <Button Classes="pill orange" x:Name="MarkAllIrrelevantButton" Click="OnMarkAllClick" Tag="irrelevant" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Mark every file matching these filters, on every page, irrelevant. Asks first.">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="All matching irrelevant" Hue="orange" />
+              </Button>
+              <Button Classes="pill slate" x:Name="ClearAllMarksButton" Click="OnMarkAllClick" Tag="" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Take your mark off every file matching these filters, on every page. Asks first.">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Eraser}" Text="Clear all matching" Hue="slate" />
+              </Button>
               <Button Classes="pill orange" x:Name="ReduceButton" Click="OnReduceClick" IsVisible="False" Margin="8,4,0,4"
-                      ToolTip.Tip="Keep only the text or a thumbnail of the irrelevant files (the selected ones, or all on this list) and delete the originals">
+                      ToolTip.Tip="Keep only the text or a thumbnail of the irrelevant files (the selected ones, or every file matching these filters) and delete the originals">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Compress}" Text="Reduce" Hue="orange" />
               </Button>
             </WrapPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="16,0,16,8">
+              <TextBlock Grid.Column="0" Classes="caption" Text="Standing" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <ComboBox Grid.Column="1" x:Name="StandingBox" HorizontalAlignment="Stretch" SelectionChanged="OnStandingChanged"
+                        ToolTip.Tip="The standings present after the filters above. A question mark is Vakage's suggestion, with its reason." />
+            </Grid>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="64,96,*,260,180,220,96" Margin="24,0,24,4">
               <TextBlock Grid.Column="1" Classes="columnheader" Text="Size" />
               <TextBlock Grid.Column="2" Classes="columnheader" Text="File" />
@@ -189,6 +216,20 @@
               <TextBlock Grid.Column="5" Classes="columnheader" Text="In" />
               <TextBlock Grid.Column="6" Classes="columnheader" Text="First sent" />
             </Grid>
+            <Border DockPanel.Dock="Bottom" Margin="16,4,16,12">
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="pill amber" x:Name="FilePrevButton" Click="OnFilePrevClick" IsEnabled="False" Margin="0,4,8,4"
+                        ToolTip.Tip="The previous page of files">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.ChevronLeft}" Text="Previous" Hue="amber" />
+                </Button>
+                <StackPanel x:Name="FilePageNumbers" Orientation="Horizontal" VerticalAlignment="Center" />
+                <Button Classes="pill amber" x:Name="FileNextButton" Click="OnFileNextClick" IsEnabled="False" Margin="0,4,8,4"
+                        ToolTip.Tip="The next page of files">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.ChevronRight}" Text="Next" Hue="amber" />
+                </Button>
+                <TextBlock x:Name="FilePageCaption" Classes="caption" VerticalAlignment="Center" Margin="4,4,0,4" />
+              </WrapPanel>
+            </Border>
             <ListBox x:Name="FileList" Margin="8,0,8,8" SelectionMode="Multiple"
                      SelectionChanged="OnFileSelectionChanged" DoubleTapped="OnFileDoubleTapped" />
           </DockPanel>

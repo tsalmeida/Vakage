@@ -1,7 +1,9 @@
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Vakage.Core.Library;
 using Vakage.Design;
 
@@ -22,7 +24,7 @@ internal enum ChatSettingsChoice
 /// </summary>
 internal static class ChatSettings
 {
-    public static async Task<ChatSettingsChoice> Show(Window owner, Conversation conversation, IReadOnlyList<Chat> chats)
+    public static async Task<ChatSettingsChoice> Show(Window owner, Conversation conversation, IReadOnlyList<Chat> chats, ArchiveLibrary library, string accountName)
     {
         var choice = ChatSettingsChoice.None;
         var noisy = chats.Count > 0 && chats.All(c => c.Noisy);
@@ -67,13 +69,21 @@ internal static class ChatSettings
             ActionIcons.TrashCan, "Delete conversation", "orange", false,
             () => { choice = ChatSettingsChoice.Delete; window.Close(); }));
 
+        stack.Children.Add(Export(window, conversation, chats, library, accountName));
+
         var close = new Button { HorizontalAlignment = HorizontalAlignment.Right, Content = ActionIcons.Label(ActionIcons.Xmark, "Close", "slate") };
         close.Classes.Add("pill");
         close.Classes.Add("slate");
         close.Click += (_, _) => window.Close();
         stack.Children.Add(close);
 
-        var section = new Border { Child = stack, Margin = new Thickness(12) };
+        var scroll = new ScrollViewer
+        {
+            Content = stack,
+            MaxHeight = 640,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        };
+        var section = new Border { Child = scroll, Margin = new Thickness(12) };
         section.Classes.Add("section");
         var page = new Border { Child = section };
         page.Classes.Add("page");
@@ -98,5 +108,175 @@ internal static class ChatSettings
         panel.Children.Add(about);
         panel.Children.Add(button);
         return panel;
+    }
+
+    private enum ExportSpan { PastDay, PastWeek, PastMonth, PastYear, AllTime, Dates }
+
+    private sealed record ExportChoice(string Label, ExportSpan Span)
+    {
+        public override string ToString() => Label;
+    }
+
+    /// <summary>
+    /// Saves the conversation as Markdown. The dialog stays open, so a range can be tried
+    /// and the other settings are still there.
+    /// </summary>
+    private static Control Export(Window window, Conversation conversation, IReadOnlyList<Chat> chats, ArchiveLibrary library, string accountName)
+    {
+        var name = new TextBlock { Text = "Save as Markdown" };
+        name.Classes.Add("subheading");
+        var about = new TextBlock
+        {
+            Text = (conversation.IsJoined
+                    ? "Writes this person's chat histories as one file, oldest first. "
+                    : "Writes this conversation as one file, oldest first. ") +
+                   "Past day, week, month and year count back from now. Choose dates includes both days, from the start of the first to the end of the last.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        about.Classes.Add("caption");
+
+        var choices = new ExportChoice[]
+        {
+            new("Past day", ExportSpan.PastDay),
+            new("Past week", ExportSpan.PastWeek),
+            new("Past month", ExportSpan.PastMonth),
+            new("Past year", ExportSpan.PastYear),
+            new("All time", ExportSpan.AllTime),
+            new("Choose dates", ExportSpan.Dates),
+        };
+        var range = new ComboBox { ItemsSource = choices, SelectedIndex = 4, MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        var from = new CalendarDatePicker { SelectedDate = Day(conversation.First), MinWidth = 160 };
+        var to = new CalendarDatePicker { SelectedDate = Day(conversation.Last ?? conversation.First), MinWidth = 160 };
+        var dates = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, IsVisible = false };
+        dates.Children.Add(DateField("From", from));
+        dates.Children.Add(DateField("To", to));
+        range.SelectionChanged += (_, _) => dates.IsVisible = range.SelectedItem is ExportChoice { Span: ExportSpan.Dates };
+
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        note.Classes.Add("caption");
+        var save = new Button { HorizontalAlignment = HorizontalAlignment.Left, Content = ActionIcons.Label(ActionIcons.FileLines, "Save Markdown", "lime") };
+        save.Classes.Add("pill");
+        save.Classes.Add("lime");
+        save.Click += async (_, _) =>
+        {
+            if (range.SelectedItem is not ExportChoice choice) return;
+            if (!TryRange(choice.Span, from, to, out var windowRange, out var why))
+            {
+                note.Text = why;
+                return;
+            }
+            save.IsEnabled = false;
+            note.Text = "Saving…";
+            try
+            {
+                var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = $"Save {conversation.Title} as Markdown",
+                    SuggestedFileName = FileName(conversation.Title, choice),
+                    DefaultExtension = "md",
+                    FileTypeChoices = [new FilePickerFileType("Markdown") { Patterns = ["*.md"] }],
+                });
+                var path = file?.TryGetLocalPath();
+                if (path is null)
+                {
+                    note.Text = "";
+                    return;
+                }
+                var titles = chats.Count > 1 ? chats.ToDictionary(c => c.Id, c => c.Title) : null;
+                var messages = await Task.Run(() => library.Messages(conversation.ChatIds));
+                var markdown = ConversationMarkdown.Write(conversation.Title, accountName, messages, windowRange, titles, DateTime.Now);
+                var count = messages.Count(m => windowRange.Contains(m.SentAt));
+                await File.WriteAllTextAsync(path, markdown, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                note.Text = count == 0
+                    ? $"Saved to {path}. No messages fall in that range."
+                    : $"Saved {count:N0} messages to {path}.";
+            }
+            catch (Exception ex)
+            {
+                note.Text = $"Could not save: {ex.Message}";
+            }
+            finally
+            {
+                save.IsEnabled = true;
+            }
+        };
+
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(name);
+        panel.Children.Add(about);
+        panel.Children.Add(range);
+        panel.Children.Add(dates);
+        panel.Children.Add(save);
+        panel.Children.Add(note);
+        return panel;
+    }
+
+    private static DateTime? Day(DateTime? day) => day?.Date;
+
+    private static Control DateField(string caption, CalendarDatePicker picker)
+    {
+        var label = new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center };
+        label.Classes.Add("caption");
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(label);
+        row.Children.Add(picker);
+        return row;
+    }
+
+    private static bool TryRange(ExportSpan span, CalendarDatePicker from, CalendarDatePicker to, out ConversationMarkdown.Range range, out string why)
+    {
+        var now = DateTime.Now;
+        switch (span)
+        {
+            case ExportSpan.PastDay:
+                range = ConversationMarkdown.Range.Past(now, days: 1);
+                why = "";
+                return true;
+            case ExportSpan.PastWeek:
+                range = ConversationMarkdown.Range.Past(now, days: 7);
+                why = "";
+                return true;
+            case ExportSpan.PastMonth:
+                range = ConversationMarkdown.Range.Past(now, months: 1);
+                why = "";
+                return true;
+            case ExportSpan.PastYear:
+                range = ConversationMarkdown.Range.Past(now, years: 1);
+                why = "";
+                return true;
+            case ExportSpan.AllTime:
+                range = ConversationMarkdown.Range.All;
+                why = "";
+                return true;
+            default:
+                if (from.SelectedDate is not { } start || to.SelectedDate is not { } end)
+                {
+                    range = default;
+                    why = "Choose a starting day and an ending day.";
+                    return false;
+                }
+                range = ConversationMarkdown.Range.Days(start, end);
+                why = "";
+                return true;
+        }
+    }
+
+    private static string FileName(string title, ExportChoice choice)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(title.Select(c => invalid.Contains(c) ? ' ' : c).ToArray());
+        var name = string.Join(' ', cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length == 0) name = "conversation";
+        if (name.Length > 60) name = name[..60].Trim();
+        var span = choice.Span switch
+        {
+            ExportSpan.PastDay => "past day",
+            ExportSpan.PastWeek => "past week",
+            ExportSpan.PastMonth => "past month",
+            ExportSpan.PastYear => "past year",
+            ExportSpan.Dates => "dates",
+            _ => "all time",
+        };
+        return $"{name} {span}.md";
     }
 }

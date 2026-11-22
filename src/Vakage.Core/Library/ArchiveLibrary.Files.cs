@@ -47,6 +47,15 @@ public sealed record SuggestionResult(int Important, int Irrelevant, int Unsorte
 
 public sealed record ReduceResult(int ToText, int ToThumbnail, int Removed, int Kept, long BytesFreed, IReadOnlyList<string> Notes);
 
+/// <summary>One page of a file list, and how many files the filter matches in all.</summary>
+public sealed record FilePage(IReadOnlyList<StoredFile> Files, int Total);
+
+/// <summary>How many files share one standing, in the words the Files screen shows.</summary>
+public sealed record StandingBucket(string Label, int Count);
+
+/// <summary>A file a bulk action can mark or reduce, without loading the rest of its row.</summary>
+public readonly record struct FileRef(long Id, long Size, bool Reduced);
+
 /// <summary>
 /// Sorting the files of an archive into what is precious and what is noise,
 /// and letting the noise go. Every file stands on one of three lists:
@@ -61,6 +70,27 @@ public sealed partial class ArchiveLibrary
 {
     public const string Important = "important";
     public const string Irrelevant = "irrelevant";
+
+    /// <summary>
+    /// The words a file's standing is shown as. A mark wins outright; a suggestion
+    /// keeps its question mark and its reason, so two files Vakage described the
+    /// same way share one label.
+    /// </summary>
+    public static string StandingLabel(string? mark, string? suggestion, string? reason, string? reduced)
+    {
+        var standing = mark is not null ? mark
+            : suggestion is not null ? $"{suggestion}? ({reason})"
+            : reason is not null ? $"unsorted ({reason})" : "unsorted";
+        return reduced is not null ? $"{standing}, now {reduced}" : standing;
+    }
+
+    /// <summary>The same words as <see cref="StandingLabel"/>, for a SQL filter.</summary>
+    private const string StandingSql =
+        "(CASE WHEN f.mark IS NOT NULL THEN f.mark " +
+        "WHEN f.suggestion IS NOT NULL THEN f.suggestion || '? (' || ifnull(f.suggestion_reason, '') || ')' " +
+        "WHEN f.suggestion_reason IS NOT NULL THEN 'unsorted (' || f.suggestion_reason || ')' " +
+        "ELSE 'unsorted' END " +
+        "|| CASE WHEN f.reduced IS NOT NULL THEN ', now ' || f.reduced ELSE '' END)";
 
     /// <summary>A person chat counts as close from this many messages on.</summary>
     public const int CloseChatMessages = 100;
@@ -101,17 +131,98 @@ public sealed partial class ArchiveLibrary
     }
 
     /// <summary>
-    /// Every file of an account, largest first. With a sender, only the files
-    /// that person sent (<paramref name="excludeSender"/> turns that around);
-    /// <paramref name="list"/> keeps one standing.
+    /// Every file of an account, largest first unless <paramref name="order"/> says otherwise.
+    /// With a sender, only the files that person sent (<paramref name="excludeSender"/> turns that around);
+    /// <paramref name="list"/> keeps one of the broad lists, and <paramref name="standing"/> keeps one
+    /// exact label (a mark, or a suggestion with its reason).
     /// </summary>
     public IReadOnlyList<StoredFile> Files(long accountId, string? sender = null, bool excludeSender = false, FileList list = FileList.All,
-        IReadOnlyList<long>? chatIds = null, IReadOnlyList<string>? mediaTypes = null, FileOrder order = FileOrder.Largest)
+        IReadOnlyList<long>? chatIds = null, IReadOnlyList<string>? mediaTypes = null, FileOrder order = FileOrder.Largest, string? standing = null)
+        => QueryFiles(accountId, sender, excludeSender, list, chatIds, mediaTypes, order, standing).Files;
+
+    /// <summary>
+    /// One page of <see cref="Files"/>. <paramref name="take"/> null returns the whole filter;
+    /// the total is how many match, whether or not they are on this page.
+    /// </summary>
+    public FilePage QueryFiles(long accountId, string? sender = null, bool excludeSender = false, FileList list = FileList.All,
+        IReadOnlyList<long>? chatIds = null, IReadOnlyList<string>? mediaTypes = null, FileOrder order = FileOrder.Largest,
+        string? standing = null, int skip = 0, int? take = null)
     {
+        if (skip < 0) skip = 0;
+        var (filter, bound) = FileFilterSql(accountId, sender, excludeSender, list, chatIds, mediaTypes, standing);
+        var parameters = bound.ToList();
+        var limit = "";
+        if (take is not null || skip > 0)
+        {
+            limit = " LIMIT $take OFFSET $skip";
+            parameters.Add(("$take", (object)(take ?? -1)));
+            parameters.Add(("$skip", skip));
+        }
         using var conn = Connect();
+        var files = Query(conn, $"""
+            SELECT f.id, f.sha256, f.size, f.name, f.ext,
+                   group_concat(DISTINCT ifnull(m.sender, '')), group_concat(DISTINCT c.title), min(coalesce(m.sent_utc, m.sent_at)), count(m.id),
+                   ifnull(max(m.media_type), 'document'), f.mark, f.suggestion, f.suggestion_reason, f.reduced, f.thumb, f.text
+            FROM files f JOIN messages m ON m.file_id = f.id JOIN chats c ON c.id = m.chat_id
+            WHERE c.account_id = $a {filter}
+            GROUP BY f.id ORDER BY {order switch
+            {
+                FileOrder.Recent => "max(coalesce(m.sent_utc, m.sent_at)) DESC",
+                FileOrder.Oldest => "min(coalesce(m.sent_utc, m.sent_at))",
+                FileOrder.Smallest => "f.size",
+                _ => "f.size DESC",
+            }}, f.id{limit}
+            """,
+            MapFile, parameters.ToArray());
+        if (take is null && skip == 0) return new FilePage(files, files.Count);
+        var total = (int)Scalar(conn, $"""
+            SELECT count(*) FROM (
+              SELECT f.id FROM files f JOIN messages m ON m.file_id = f.id JOIN chats c ON c.id = m.chat_id
+              WHERE c.account_id = $a {filter} GROUP BY f.id)
+            """, parameters.Where(p => p.Name is not ("$take" or "$skip")).ToArray());
+        return new FilePage(files, total);
+    }
+
+    /// <summary>
+    /// The distinct standings among the files that already match the other filters,
+    /// each with how many files wear it. Alphabetical, so the same suggestion sits together.
+    /// </summary>
+    public IReadOnlyList<StandingBucket> FileStandings(long accountId, string? sender = null, bool excludeSender = false, FileList list = FileList.All,
+        IReadOnlyList<long>? chatIds = null, IReadOnlyList<string>? mediaTypes = null)
+    {
+        var (filter, parameters) = FileFilterSql(accountId, sender, excludeSender, list, chatIds, mediaTypes, standing: null);
+        using var conn = Connect();
+        return Query(conn, $"""
+            SELECT {StandingSql} AS standing, count(DISTINCT f.id)
+            FROM files f JOIN messages m ON m.file_id = f.id JOIN chats c ON c.id = m.chat_id
+            WHERE c.account_id = $a {filter}
+            GROUP BY standing ORDER BY standing COLLATE NOCASE
+            """,
+            r => new StandingBucket(r.GetString(0), r.GetInt32(1)), parameters);
+    }
+
+    /// <summary>The ids of every file matching the filter, for a mark or a reduction that covers every page.</summary>
+    public IReadOnlyList<FileRef> FileRefs(long accountId, string? sender = null, bool excludeSender = false, FileList list = FileList.All,
+        IReadOnlyList<long>? chatIds = null, IReadOnlyList<string>? mediaTypes = null, string? standing = null)
+    {
+        var (filter, parameters) = FileFilterSql(accountId, sender, excludeSender, list, chatIds, mediaTypes, standing);
+        using var conn = Connect();
+        return Query(conn, $"""
+            SELECT f.id, f.size, f.reduced IS NOT NULL
+            FROM files f JOIN messages m ON m.file_id = f.id JOIN chats c ON c.id = m.chat_id
+            WHERE c.account_id = $a {filter}
+            GROUP BY f.id
+            """,
+            r => new FileRef(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2) == 1), parameters);
+    }
+
+    /// <summary>The shared WHERE of the file lists. Chat ids are numbers; media types are a closed set, quotes stripped.</summary>
+    private static (string Filter, (string Name, object Value)[] Parameters) FileFilterSql(long accountId, string? sender, bool excludeSender,
+        FileList list, IReadOnlyList<long>? chatIds, IReadOnlyList<string>? mediaTypes, string? standing)
+    {
         var filter = sender is null ? "" : excludeSender
-            ? "AND f.id NOT IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL)"
-            : "AND f.id IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL)";
+            ? " AND f.id NOT IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL)"
+            : " AND f.id IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL)";
         filter += list switch
         {
             FileList.Documents => " AND (f.doc_kind IS NOT NULL AND f.doc_kind <> 'text' OR f.ext IN ('.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.txt', '.rtf'))",
@@ -124,30 +235,23 @@ public sealed partial class ArchiveLibrary
         if (chatIds is { Count: > 0 })
             filter += $" AND f.id IN (SELECT m3.file_id FROM messages m3 WHERE m3.chat_id IN ({string.Join(",", chatIds)}) AND m3.file_id IS NOT NULL)";
         if (mediaTypes is { Count: > 0 })
-            filter += $" AND f.id IN (SELECT m4.file_id FROM messages m4 WHERE m4.media_type IN ({string.Join(",", mediaTypes.Select(t => "'" + t.Replace("'", "") + "'"))}) AND m4.file_id IS NOT NULL)";
+            filter += $" AND f.id IN (SELECT m4.file_id FROM messages m4 WHERE m4.media_type IN ({string.Join(",", mediaTypes.Select(t => "'" + t.Replace("'", "", StringComparison.Ordinal) + "'"))}) AND m4.file_id IS NOT NULL)";
         var parameters = new List<(string, object)> { ("$a", accountId) };
         if (sender is not null) parameters.Add(("$s", sender));
-        return Query(conn, $"""
-            SELECT f.id, f.sha256, f.size, f.name, f.ext,
-                   group_concat(DISTINCT ifnull(m.sender, '')), group_concat(DISTINCT c.title), min(coalesce(m.sent_utc, m.sent_at)), count(m.id),
-                   ifnull(max(m.media_type), 'document'), f.mark, f.suggestion, f.suggestion_reason, f.reduced, f.thumb, f.text
-            FROM files f JOIN messages m ON m.file_id = f.id JOIN chats c ON c.id = m.chat_id
-            WHERE c.account_id = $a {filter}
-            GROUP BY f.id ORDER BY {order switch
-            {
-                FileOrder.Recent => "max(coalesce(m.sent_utc, m.sent_at)) DESC",
-                FileOrder.Oldest => "min(coalesce(m.sent_utc, m.sent_at))",
-                FileOrder.Smallest => "f.size",
-                _ => "f.size DESC",
-            }}, f.id
-            """,
-            r => new StoredFile(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetString(3), StorePath(r.GetString(1), r.GetString(4)),
-                (r.IsDBNull(5) ? "" : r.GetString(5)).Replace(",", ", "), (r.IsDBNull(6) ? "" : r.GetString(6)).Replace(",", ", "),
-                DateTime.ParseExact(r.GetString(7), "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), r.GetInt32(8),
-                r.GetString(9), Str(r, 10), Str(r, 11), Str(r, 12), Str(r, 13),
-                Str(r, 14) is { } thumb ? Path.Combine(Root, thumb) : null, Str(r, 15)),
-            parameters.ToArray());
+        if (standing is not null)
+        {
+            filter += $" AND {StandingSql} = $standing";
+            parameters.Add(("$standing", standing));
+        }
+        return (filter, parameters.ToArray());
     }
+
+    private StoredFile MapFile(Microsoft.Data.Sqlite.SqliteDataReader r) => new(
+        r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetString(3), StorePath(r.GetString(1), r.GetString(4)),
+        (r.IsDBNull(5) ? "" : r.GetString(5)).Replace(",", ", "), (r.IsDBNull(6) ? "" : r.GetString(6)).Replace(",", ", "),
+        DateTime.ParseExact(r.GetString(7), "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), r.GetInt32(8),
+        r.GetString(9), Str(r, 10), Str(r, 11), Str(r, 12), Str(r, 13),
+        Str(r, 14) is { } thumb ? Path.Combine(Root, thumb) : null, Str(r, 15));
 
     private static string? Str(Microsoft.Data.Sqlite.SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
@@ -175,7 +279,7 @@ public sealed partial class ArchiveLibrary
             SELECT f.id,
                    ifnull(max(m.media_type), 'document'),
                    count(DISTINCT m.chat_id),
-                   max(c.kind = 'channel'),
+                   max(ifnull(c.kind, '') = 'channel'),
                    max(m.forwarded),
                    min(m.forwarded),
                    max(m.sender_key = 'me' AND m.forwarded = 0),

@@ -21,6 +21,8 @@ public static class ActionIcons
     public const string BoxArchive = "f187";
     public const string CalendarDays = "f073";
     public const string Check = "f00c";
+    public const string ChevronLeft = "f053";
+    public const string ChevronRight = "f054";
     public const string Comments = "f086";
     public const string Compress = "f066";
     public const string Eraser = "f12d";

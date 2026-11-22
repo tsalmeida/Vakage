@@ -170,13 +170,7 @@ internal static class CommandLine
         return 0;
     }
 
-    internal static string Standing(StoredFile f)
-    {
-        var s = f.Mark is { } mark ? mark
-            : f.Suggestion is { } suggestion ? $"{suggestion}? ({f.Reason})"
-            : f.Reason is { } why ? $"unsorted ({why})" : "unsorted";
-        return f.Reduced is { } reduced ? $"{s}, now {reduced}" : s;
-    }
+    internal static string Standing(StoredFile f) => ArchiveLibrary.StandingLabel(f.Mark, f.Suggestion, f.Reason, f.Reduced);
 
     private static int Suggest(ArchiveLibrary library)
     {

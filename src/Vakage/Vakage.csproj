@@ -36,4 +36,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\CompanionKit\CompanionKit.csproj" />
+  </ItemGroup>
 </Project>

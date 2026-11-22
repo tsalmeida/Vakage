@@ -90,6 +90,55 @@ public sealed class ArchiveLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Pages_files_and_lists_the_standings_left_by_the_other_filters()
+    {
+        var library = ArchiveLibrary.Open(Path.Combine(_dir, "library"));
+        var me = library.AddAccount("Tiago");
+        const string chat = AnaChat + "\n12/03/2020 14:26 - Ana: sticker.webp (file attached)\n";
+        library.ImportWhatsApp(me.Id, AndroidZip("Ana", chat,
+            ("IMG-20200312-WA0001.jpg", Photo), ("VID-20200312-WA0002.mp4", BigVideo), ("sticker.webp", "sticker"u8.ToArray())));
+        library.Suggest();
+
+        var all = library.Files(me.Id);
+        Assert.Equal(3, all.Count);
+        var video = all[0];
+        Assert.Equal(BigVideo.Length, video.Size);
+        library.Mark([video.Id], ArchiveLibrary.Important);
+
+        var first = library.QueryFiles(me.Id, take: 1);
+        Assert.Equal(3, first.Total);
+        Assert.Equal(video.Id, Assert.Single(first.Files).Id);
+        var second = library.QueryFiles(me.Id, skip: 1, take: 1);
+        Assert.Equal(3, second.Total);
+        Assert.NotEqual(video.Id, Assert.Single(second.Files).Id);
+
+        var sticker = library.Files(me.Id, standing: "irrelevant? (a sticker)");
+        Assert.Equal("sticker.webp", Assert.Single(sticker).Name);
+        Assert.Equal("irrelevant? (a sticker)", ArchiveLibrary.StandingLabel(sticker[0].Mark, sticker[0].Suggestion, sticker[0].Reason, sticker[0].Reduced));
+
+        // A kind filter changes which standings are offered: only the sticker is left.
+        var narrowed = library.FileStandings(me.Id, mediaTypes: ["sticker"]);
+        Assert.Equal("irrelevant? (a sticker)", Assert.Single(narrowed).Label);
+        Assert.Equal(1, narrowed[0].Count);
+
+        var buckets = library.FileStandings(me.Id);
+        Assert.Equal(3, buckets.Sum(b => b.Count));
+        Assert.Contains(buckets, b => b.Label == "important" && b.Count == 1);
+        foreach (var file in library.Files(me.Id))
+        {
+            var label = ArchiveLibrary.StandingLabel(file.Mark, file.Suggestion, file.Reason, file.Reduced);
+            Assert.Contains(buckets, b => b.Label == label);
+            Assert.Contains(library.Files(me.Id, standing: label), f => f.Id == file.Id);
+        }
+        Assert.Equal(3, library.FileRefs(me.Id).Count);
+        Assert.Equal(video.Id, Assert.Single(library.FileRefs(me.Id, standing: "important")).Id);
+
+        Assert.Equal("important, now thumbnail", ArchiveLibrary.StandingLabel("important", "irrelevant", "a sticker", "thumbnail"));
+        Assert.Equal("unsorted (shaped like a screenshot)", ArchiveLibrary.StandingLabel(null, null, "shaped like a screenshot", null));
+        Assert.Equal("unsorted", ArchiveLibrary.StandingLabel(null, null, null, null));
+    }
+
+    [Fact]
     public void Filters_files_by_who_sent_them()
     {
         var library = ArchiveLibrary.Open(Path.Combine(_dir, "library"));

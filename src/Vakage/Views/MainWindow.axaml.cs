@@ -207,26 +207,104 @@ public partial class MainWindow : Window
 
     // ----- Conversations -----
 
+    private List<Conversation> _conversations = [];
+    private Dictionary<long, string> _chatTitleById = [];
+    private long? _listedAccount;
+    /// <summary>The conversation to return to when the search box is cleared.</summary>
+    private IReadOnlyList<long>? _searchReturn;
+
     private void ReloadConversations(bool keepSelection = false)
     {
-        var keep = keepSelection ? _shown?.ChatIds : null;
-        var conversations = _account is null ? [] : _library.Conversations(_account.Id);
-        ConversationList.ItemsSource = conversations;
-        ConversationsCaption.Text = _account is null
-            ? "Start with a new account (the person button beside Account), one per person whose phone the exports come from. Then import its exported chats."
-            : conversations.Count == 0
-                ? $"No chats in {_account.Name} yet. Export a chat on the phone (Export chat, Include media) and import the zip."
-                : $"{conversations.Count} in {_account.Name}. Ctrl+click to select several: the same person, or to delete.";
-        var again = keep is null ? -1 : conversations.ToList().FindIndex(c => c.ChatIds.SequenceEqual(keep));
-        if (again >= 0)
+        if (_account?.Id != _listedAccount)
         {
-            ConversationList.SelectionChanged -= OnConversationSelectionChanged;
-            ConversationList.SelectedIndex = again;
-            ConversationList.SelectionChanged += OnConversationSelectionChanged;
+            _listedAccount = _account?.Id;
+            _searchReturn = null;
+            _loading = true;
+            ConversationSearch.Text = "";
+            _loading = false;
         }
-        else if (conversations.Count > 0) ConversationList.SelectedIndex = 0;
-        else ShowSelectedConversation();
-        ReloadWith(conversations);
+        var chats = _account is null ? [] : _library.Chats(_account.Id);
+        _chatTitleById = chats.ToDictionary(c => c.Id, c => c.Title);
+        _conversations = _account is null ? [] : _library.Conversations(_account.Id).ToList();
+        ShowConversationList(keepSelection ? _shown?.ChatIds : null, selectFirst: true, refreshPane: true);
+        ReloadWith(_conversations);
+    }
+
+    private void OnConversationSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_loading || _account is null) return;
+        var query = ConversationSearch.Text?.Trim() ?? "";
+        if (query.Length > 0)
+        {
+            _searchReturn ??= _shown?.ChatIds;
+            ShowConversationList(_searchReturn, selectFirst: false, refreshPane: false);
+        }
+        else
+        {
+            var back = _searchReturn;
+            _searchReturn = null;
+            ShowConversationList(back ?? _shown?.ChatIds, selectFirst: true, refreshPane: false);
+        }
+    }
+
+    private void OnConversationSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || string.IsNullOrEmpty(ConversationSearch.Text)) return;
+        ConversationSearch.Text = "";
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// The list, narrowed by the search box. The open conversation stays put while it still matches,
+    /// so typing does not reload its messages; a reload of the archive does refresh the pane.
+    /// </summary>
+    private void ShowConversationList(IReadOnlyList<long>? keep, bool selectFirst, bool refreshPane)
+    {
+        var query = ConversationSearch.Text?.Trim() ?? "";
+        var shown = query.Length == 0
+            ? _conversations
+            : _conversations.Where(c => MatchesConversation(c, query)).ToList();
+
+        _loading = true;
+        ConversationList.ItemsSource = shown;
+        var index = keep is null ? -1 : shown.FindIndex(c => c.ChatIds.SequenceEqual(keep));
+        if (index < 0 && selectFirst && shown.Count > 0) index = 0;
+        var same = index >= 0 && _shown is not null && shown[index].ChatIds.SequenceEqual(_shown.ChatIds);
+        ConversationList.SelectedIndex = index;
+        _loading = false;
+        WriteConversationCaption(query, shown.Count);
+        // Typing further into a search that already hid the open chat should not rebuild the empty pane.
+        if (same && !refreshPane) return;
+        if (index < 0 && _shown is null && !refreshPane) return;
+        ShowSelectedConversation();
+    }
+
+    private bool MatchesConversation(Conversation c, string query)
+    {
+        var haystack = c.Title;
+        foreach (var id in c.ChatIds)
+            if (_chatTitleById.TryGetValue(id, out var title)) haystack += "\n" + title;
+        return query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .All(word => haystack.Contains(word, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void WriteConversationCaption(string query, int shown)
+    {
+        if (_account is null)
+        {
+            ConversationsCaption.Text = "Start with a new account (the person button beside Account), one per person whose phone the exports come from. Then import its exported chats.";
+            return;
+        }
+        if (_conversations.Count == 0)
+        {
+            ConversationsCaption.Text = $"No chats in {_account.Name} yet. Export a chat on the phone (Export chat, Include media) and import the zip.";
+            return;
+        }
+        ConversationsCaption.Text = query.Length == 0
+            ? $"{_conversations.Count} in {_account.Name}. Type to narrow the list. Ctrl+click to select several: the same person, or to delete."
+            : shown == 0
+                ? $"Nothing in {_account.Name} matches \"{query}\"."
+                : $"{shown:N0} of {_conversations.Count:N0} match \"{query}\". Ctrl+click to select several.";
     }
 
     private void OnConversationSelectionChanged(object? sender, SelectionChangedEventArgs e) => ShowSelectedConversation();
@@ -331,6 +409,8 @@ public partial class MainWindow : Window
         _loading = true;
         WithBox.SelectedItem = (WithBox.ItemsSource as IEnumerable<WithChoice>)?.FirstOrDefault(w => w.ChatIds.SequenceEqual(c.ChatIds));
         _loading = false;
+        _filePage = 0;
+        _refreshStandings = true;
         ShowTab(files: true);
         ShowFiles();
     }
@@ -339,7 +419,7 @@ public partial class MainWindow : Window
     {
         if (_shown is not { } c || _account is null) return;
         var chats = _library.Chats(_account.Id).Where(x => c.ChatIds.Contains(x.Id)).ToList();
-        switch (await ChatSettings.Show(this, c, chats))
+        switch (await ChatSettings.Show(this, c, chats, _library, _account.Name))
         {
             case ChatSettingsChoice.ToggleNoisy:
                 var make = !(chats.Count > 0 && chats.All(x => x.Noisy));
@@ -516,12 +596,31 @@ public partial class MainWindow : Window
         SenderBox.ItemsSource = new[] { "Anyone" }.Concat(senders).ToList();
         SenderBox.SelectedItem = previous is not null && senders.Contains(previous) ? previous : "Anyone";
         _loading = false;
+        if (_account?.Id != _filesAccount)
+        {
+            _filesAccount = _account?.Id;
+            _standing = null;
+            _filePage = 0;
+        }
+        _refreshStandings = true;
         ShowFiles();
     }
 
     private void OnFilesFilterChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_loading) ShowFiles();
+        if (_loading) return;
+        _filePage = 0;
+        _refreshStandings = true;
+        ShowFiles();
+    }
+
+    private void OnStandingChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (StandingBox.SelectedItem is not StandingChoice choice || choice.Label == _standing) return;
+        _standing = choice.Label;
+        _filePage = 0;
+        ShowFiles();
     }
 
     private FileList _fileList = Core.Library.FileList.All;
@@ -571,26 +670,123 @@ public partial class MainWindow : Window
         DocumentsTab.Classes.Set("active", list == Core.Library.FileList.Documents);
         AllFilesTab.Classes.Set("active", list == Core.Library.FileList.All);
         ReduceButton.IsVisible = list == Core.Library.FileList.Irrelevant;
+        _filePage = 0;
+        _refreshStandings = true;
         ShowFiles();
     }
 
-    private void ShowFiles()
+    private const int FilePageSize = 100;
+    private int _filePage;
+    private int _fileTotal;
+    private int _filesRequest;
+    private long? _filesAccount;
+    private string? _standing;
+    private bool _refreshStandings = true;
+    private FileFilter? _shownFilter;
+
+    private sealed record StandingChoice(string? Label, int Count)
     {
+        public override string ToString() => Label is null ? $"Any standing · {Count:N0}" : $"{Label} · {Count:N0}";
+    }
+
+    private sealed record FileFilter(
+        long AccountId, string? Sender, bool ExcludeSender, Core.Library.FileList List,
+        IReadOnlyList<long> ChatIds, string[] Types, FileOrder Order, string? Standing);
+
+    private FileFilter ReadFilter()
+    {
+        var who = SenderBox.SelectedItem as string;
+        return new FileFilter(
+            _account!.Id,
+            who is null or "Anyone" ? null : who,
+            SenderModeBox.SelectedIndex == 1,
+            _fileList,
+            (WithBox.SelectedItem as WithChoice)?.ChatIds ?? [],
+            FileTypes[Math.Max(0, TypeBox.SelectedIndex)].Types,
+            FileOrders[Math.Max(0, OrderBox.SelectedIndex)].Order,
+            _standing);
+    }
+
+    private async void ShowFiles()
+    {
+        var request = ++_filesRequest;
+        var refreshStandings = _refreshStandings;
+        _refreshStandings = false;
         if (_account is null)
         {
             FileList.ItemsSource = null;
             FilesCaption.Text = "";
+            _fileTotal = 0;
+            _shownFilter = null;
+            UpdatePager(0);
+            UpdateFileBulkButtons();
             return;
         }
-        var who = SenderBox.SelectedItem as string;
-        var person = who is null or "Anyone" ? null : who;
-        var exclude = SenderModeBox.SelectedIndex == 1;
-        var with = WithBox.SelectedItem as WithChoice;
-        var types = FileTypes[Math.Max(0, TypeBox.SelectedIndex)].Types;
-        var order = FileOrders[Math.Max(0, OrderBox.SelectedIndex)].Order;
-        var files = _library.Files(_account.Id, person, exclude, _fileList, with?.ChatIds, types, order);
-        FileList.ItemsSource = files;
-        var whole = files.Where(f => f.Reduced is null).ToList();
+
+        var filter = ReadFilter();
+        var skip = _filePage * FilePageSize;
+        FilesCaption.Text = "Loading files…";
+        try
+        {
+            var loaded = await Task.Run(() => LoadFiles(filter, refreshStandings, skip));
+            if (request != _filesRequest) return;
+
+            _standing = loaded.Standing;
+            if (loaded.Standings is not null) BindStandings(loaded.Standings, loaded.Standing);
+
+            var pages = Math.Max(1, (loaded.Page.Total + FilePageSize - 1) / FilePageSize);
+            if (_filePage > pages - 1)
+            {
+                _filePage = pages - 1;
+                ShowFiles();
+                return;
+            }
+
+            _shownFilter = filter with { Standing = loaded.Standing };
+            _fileTotal = loaded.Page.Total;
+            FileList.ItemsSource = loaded.Page.Files;
+            WriteFilesCaption(loaded.Page);
+            UpdatePager(loaded.Page.Total);
+            UpdateFileBulkButtons();
+            OnFileSelectionChanged(null, null!);
+        }
+        catch (Exception ex)
+        {
+            if (request != _filesRequest) return;
+            AppLog.Error("Could not list files", ex);
+            FilesCaption.Text = $"The file list could not be loaded: {ex.Message}";
+        }
+    }
+
+    private (FilePage Page, IReadOnlyList<StandingBucket>? Standings, string? Standing) LoadFiles(FileFilter filter, bool refreshStandings, int skip)
+    {
+        IReadOnlyList<StandingBucket>? standings = null;
+        var standing = filter.Standing;
+        if (refreshStandings)
+        {
+            standings = _library.FileStandings(filter.AccountId, filter.Sender, filter.ExcludeSender, filter.List, filter.ChatIds, filter.Types);
+            if (standing is not null && standings.All(s => s.Label != standing)) standing = null;
+        }
+        var page = _library.QueryFiles(filter.AccountId, filter.Sender, filter.ExcludeSender, filter.List, filter.ChatIds, filter.Types,
+            filter.Order, standing, skip, FilePageSize);
+        return (page, standings, standing);
+    }
+
+    private void BindStandings(IReadOnlyList<StandingBucket> standings, string? selected)
+    {
+        var choices = new List<StandingChoice> { new(null, standings.Sum(s => s.Count)) };
+        choices.AddRange(standings.Select(s => new StandingChoice(s.Label, s.Count)));
+        _loading = true;
+        StandingBox.ItemsSource = choices;
+        var current = choices.FirstOrDefault(c => c.Label == selected) ?? choices[0];
+        StandingBox.SelectedItem = current;
+        ToolTip.SetTip(StandingBox, current.Label ?? "Any standing");
+        _loading = false;
+    }
+
+    private void WriteFilesCaption(FilePage page)
+    {
+        var whole = page.Files.Where(f => f.Reduced is null).ToList();
         var list = _fileList switch
         {
             Core.Library.FileList.Important => "important ",
@@ -599,12 +795,132 @@ public partial class MainWindow : Window
             Core.Library.FileList.Documents => "document ",
             _ => "",
         };
+        var types = FileTypes[Math.Max(0, TypeBox.SelectedIndex)].Types;
         var kind = FileTypes[Math.Max(0, TypeBox.SelectedIndex)].Label.ToLowerInvariant();
-        FilesCaption.Text = $"{files.Count:N0} {list}files" + (types.Length > 0 ? $" ({kind})" : "") + (with is { ChatIds.Count: > 0 } ? $" with {with.Label}" : $" in {_account.Name}'s archive") +
-                            $", {Format.Bytes(whole.Sum(f => f.Size))} kept whole" +
-                            (files.Count > whole.Count ? $", {files.Count - whole.Count:N0} already reduced" : "") +
-                            ". A question mark is Vakage's suggestion; your mark always wins. Ctrl+click or Shift+click to select several.";
-        OnFileSelectionChanged(null, null!);
+        var with = WithBox.SelectedItem as WithChoice;
+        var pages = Math.Max(1, (page.Total + FilePageSize - 1) / FilePageSize);
+        FilesCaption.Text = $"{page.Total:N0} {list}files" + (types.Length > 0 ? $" ({kind})" : "") +
+                            (with is { ChatIds.Count: > 0 } ? $" with {with.Label}" : $" in {_account!.Name}'s archive") +
+                            (_standing is { } standing ? $", standing \"{standing}\"" : "") +
+                            $". Page {_filePage + 1} of {pages}" +
+                            (page.Files.Count > 0 ? $", this page {Format.Bytes(whole.Sum(f => f.Size))} kept whole" : "") +
+                            (page.Files.Count > whole.Count ? $", {page.Files.Count - whole.Count:N0} on this page already reduced" : "") +
+                            ". A question mark is Vakage's suggestion; your mark always wins. Select page picks this page; All matching covers every page.";
+    }
+
+    private void UpdatePager(int total)
+    {
+        var pages = Math.Max(1, (total + FilePageSize - 1) / FilePageSize);
+        if (_filePage >= pages) _filePage = pages - 1;
+        if (_filePage < 0) _filePage = 0;
+        FilePrevButton.IsEnabled = total > 0 && _filePage > 0;
+        FileNextButton.IsEnabled = total > 0 && _filePage < pages - 1;
+        if (total == 0)
+        {
+            FilePageCaption.Text = "No files";
+            FilePageNumbers.Children.Clear();
+            return;
+        }
+        var from = _filePage * FilePageSize + 1;
+        var to = Math.Min(total, (_filePage + 1) * FilePageSize);
+        FilePageCaption.Text = $"Page {_filePage + 1} of {pages} · {from:N0}–{to:N0} of {total:N0}";
+        FilePageNumbers.Children.Clear();
+        foreach (var n in PageNumbers(pages, _filePage))
+        {
+            if (n < 0)
+            {
+                var dots = new TextBlock { Text = "…", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0) };
+                dots.Classes.Add("caption");
+                FilePageNumbers.Children.Add(dots);
+                continue;
+            }
+            var page = n;
+            var button = new Button
+            {
+                Content = (page + 1).ToString(CultureInfo.CurrentCulture),
+                Margin = new Thickness(0, 4, 4, 4),
+            };
+            button.Classes.Add("pill");
+            button.Classes.Add("amber");
+            button.Classes.Set("active", page == _filePage);
+            button.Click += (_, _) =>
+            {
+                if (page == _filePage) return;
+                _filePage = page;
+                ShowFiles();
+            };
+            FilePageNumbers.Children.Add(button);
+        }
+    }
+
+    /// <summary>Page indexes to show, with -1 where an ellipsis goes. Every page, until there are too many to sit in a row.</summary>
+    private static IEnumerable<int> PageNumbers(int pages, int current)
+    {
+        if (pages <= 12)
+        {
+            for (var i = 0; i < pages; i++) yield return i;
+            yield break;
+        }
+        var keep = new SortedSet<int> { 0, pages - 1, current };
+        for (var d = 1; d <= 2; d++)
+        {
+            if (current - d >= 0) keep.Add(current - d);
+            if (current + d < pages) keep.Add(current + d);
+        }
+        var previous = -1;
+        foreach (var n in keep)
+        {
+            if (previous >= 0 && n > previous + 1) yield return -1;
+            yield return n;
+            previous = n;
+        }
+    }
+
+    private void OnFilePrevClick(object? sender, RoutedEventArgs e)
+    {
+        if (_filePage == 0) return;
+        _filePage--;
+        ShowFiles();
+    }
+
+    private void OnFileNextClick(object? sender, RoutedEventArgs e)
+    {
+        _filePage++;
+        ShowFiles();
+    }
+
+    private void OnSelectPageClick(object? sender, RoutedEventArgs e) => FileList.SelectAll();
+
+    private void UpdateFileBulkButtons()
+    {
+        var on = _fileTotal > 0;
+        SelectPageButton.IsEnabled = on;
+        MarkAllImportantButton.IsEnabled = MarkAllIrrelevantButton.IsEnabled = ClearAllMarksButton.IsEnabled = on;
+    }
+
+    private string FilterSummary(FileFilter filter)
+    {
+        var parts = new List<string>();
+        parts.Add(filter.List switch
+        {
+            Core.Library.FileList.Important => "Important list",
+            Core.Library.FileList.Irrelevant => "Irrelevant list",
+            Core.Library.FileList.Unsorted => "Unsorted list",
+            Core.Library.FileList.Documents => "Documents list",
+            _ => "All files",
+        });
+        if (filter.Types.Length > 0 && FileTypes.FirstOrDefault(t => t.Types.SequenceEqual(filter.Types)).Label is { } kind)
+            parts.Add(kind);
+        parts.Add(FileOrders.First(o => o.Order == filter.Order).Label);
+        if (filter.Sender is { } sender)
+            parts.Add((filter.ExcludeSender ? "Not sent by " : "Sent by ") + sender);
+        if (filter.ChatIds.Count > 0)
+        {
+            var with = (WithBox.ItemsSource as IEnumerable<WithChoice>)?.FirstOrDefault(w => w.ChatIds.SequenceEqual(filter.ChatIds));
+            if (with is not null) parts.Add("with " + with.Label);
+        }
+        parts.Add(filter.Standing is { } standing ? "standing: " + standing : "any standing");
+        return string.Join(", ", parts) + ".";
     }
 
     private List<StoredFile> SelectedFiles() => FileList.SelectedItems?.OfType<StoredFile>().ToList() ?? [];
@@ -623,31 +939,71 @@ public partial class MainWindow : Window
         if (selected.Count == 0) return;
         var mark = tag.Length == 0 ? null : tag;
         _library.Mark(selected.Select(f => f.Id).ToList(), mark);
+        _refreshStandings = true;
         ShowFiles();
         Status(mark is null
             ? $"Your mark is off {selected.Count:N0} file(s); they follow Vakage's suggestion again."
             : $"{selected.Count:N0} file(s) marked {mark}.");
     }
 
+    private async void OnMarkAllClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || _shownFilter is not { } filter || _fileTotal <= 0) return;
+        var mark = tag.Length == 0 ? null : tag;
+        var summary = FilterSummary(filter);
+        var question = mark is null
+            ? $"Clear your mark on all {_fileTotal:N0} files matching these filters? They go back to what Vakage suggests.\n\n{summary}"
+            : $"Mark all {_fileTotal:N0} files matching these filters as {mark}? Your mark replaces Vakage's suggestion.\n\n{summary}";
+        var ok = await Dialogs.Confirm(this, mark is null ? "Clear marks" : $"Mark {mark}", question,
+            mark is null ? "Clear marks" : $"Mark {mark}", destructive: mark == ArchiveLibrary.Irrelevant);
+        if (!ok) return;
+        var ids = await Task.Run(() => _library.FileRefs(filter.AccountId, filter.Sender, filter.ExcludeSender, filter.List, filter.ChatIds, filter.Types, filter.Standing)
+            .Select(f => f.Id).ToList());
+        _library.Mark(ids, mark);
+        _refreshStandings = true;
+        ShowFiles();
+        Status(mark is null
+            ? $"Your mark is off {ids.Count:N0} file(s); they follow Vakage's suggestion again."
+            : $"{ids.Count:N0} file(s) marked {mark}.");
+    }
+
     private async void OnReduceClick(object? sender, RoutedEventArgs e)
     {
         if (_account is null) return;
         var selected = SelectedFiles().Where(f => f.Reduced is null).ToList();
-        var targets = selected.Count > 0 ? selected : (FileList.ItemsSource as IEnumerable<StoredFile>)?.Where(f => f.Reduced is null).ToList() ?? [];
-        if (targets.Count == 0) return;
+        List<long> ids;
+        int count;
+        long bytes;
+        if (selected.Count > 0)
+        {
+            ids = selected.Select(f => f.Id).ToList();
+            count = selected.Count;
+            bytes = selected.Sum(f => f.Size);
+        }
+        else if (_shownFilter is { } filter)
+        {
+            var refs = await Task.Run(() => _library.FileRefs(filter.AccountId, filter.Sender, filter.ExcludeSender, filter.List, filter.ChatIds, filter.Types, filter.Standing)
+                .Where(f => !f.Reduced).ToList());
+            ids = refs.Select(f => f.Id).ToList();
+            count = refs.Count;
+            bytes = refs.Sum(f => f.Size);
+        }
+        else return;
+        if (count == 0) return;
         var reader = new EidokanonTextReader();
         var ok = await Dialogs.Confirm(this, "Reduce irrelevant files",
-            $"Let {targets.Count:N0} irrelevant file(s) go ({Format.Bytes(targets.Sum(f => f.Size))})? " +
+            $"Let {count:N0} irrelevant file(s) go ({Format.Bytes(bytes)})? " +
             "Of each one Vakage keeps the text, when it is a picture of words or a PDF, or a small thumbnail; the original is deleted from the archive, " +
-            "and where it was in the chat a notice says so. Files marked important are never touched. This cannot be undone." +
+            "and where it was in the chat a notice says so. Files marked important are never touched. This cannot be undone. " +
+            "With nothing selected, this is every file matching the filters, on every page." +
             (reader.Unavailable is { } why ? $" ({why} Pictures will keep a thumbnail.)" : ""),
             "Reduce");
         if (!ok) return;
         ReduceButton.IsEnabled = false;
-        var ids = targets.Select(f => f.Id).ToList();
         var account = _account;
         var result = await Task.Run(() => _library.Reduce(account.Id, ids, reader, line => Status($"Reducing {line}")));
         ReduceButton.IsEnabled = true;
+        _refreshStandings = true;
         ShowFiles();
         Status($"Reduced: {result.ToText:N0} kept as text, {result.ToThumbnail:N0} as thumbnails, {result.Removed:N0} removed with a notice, " +
                $"{result.Kept:N0} kept whole; {Format.Bytes(result.BytesFreed)} freed." + (result.Notes.Count > 0 ? "  " + result.Notes[0] : ""));

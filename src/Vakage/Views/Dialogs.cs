@@ -1,8 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;
 using Vakage.Design;
+using Tekhnexos.CompanionKit;
 
 namespace Vakage.Views;
 
@@ -57,7 +57,7 @@ internal static class Dialogs
         cancel.Classes.Add("pill");
         cancel.Classes.Add(negative ? "slate" : "orange");
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var buttons = new ActionRow();
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);
 
