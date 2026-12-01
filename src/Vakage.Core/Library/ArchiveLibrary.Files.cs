@@ -625,7 +625,7 @@ public sealed partial class ArchiveLibrary
         long freed = 0;
         foreach (var o in orphans)
         {
-            foreach (var path in new[] { StorePath(o.Sha, o.Ext), ThumbPathFor(o.Sha) })
+            foreach (var path in new[] { StorePath(o.Sha, o.Ext), ThumbPathFor(o.Sha), VideoPreviewPath(o.Sha) })
             {
                 try
                 {
@@ -643,13 +643,21 @@ public sealed partial class ArchiveLibrary
         return freed;
     }
 
-    /// <summary>A small picture of a video's first second, made once and kept under thumbs\v.</summary>
+    private static readonly object PreviewGate = new();
+
+    /// <summary>A small picture from the middle of a video, made once and kept under thumbs\v.</summary>
     public string? VideoPreview(string sha256, string path)
     {
-        var target = Path.Combine(Root, "thumbs", "v", sha256[..2], sha256 + ".jpg");
+        var target = VideoPreviewPath(sha256);
         if (File.Exists(target)) return target;
-        return File.Exists(path) && Thumbnails.FromVideo(path, target) ? target : null;
+        lock (PreviewGate)
+        {
+            if (File.Exists(target)) return target;
+            return File.Exists(path) && Thumbnails.FromVideo(path, target, maxSide: 420) ? target : null;
+        }
     }
+
+    private string VideoPreviewPath(string sha256) => Path.Combine(Root, "thumbs", "v", sha256[..2], sha256 + ".jpg");
 
     /// <summary>Reads a file's text and keeps it beside the file, which stays (a PDF worth searching, say).</summary>
     public string? ExtractText(long fileId, ITextReader reader)

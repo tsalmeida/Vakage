@@ -1171,7 +1171,7 @@ public partial class MainWindow : Window
         }
         else if (m.AttachmentName is { } attachment)
         {
-            content.Children.Add(Attachment(attachment, m.FilePath, m.FileSize, m.Duration));
+            content.Children.Add(Attachment(attachment, m.FilePath, m.FileSize, m.Duration, m.MediaType, m.FileSha256));
         }
 
         if (m.Body.Length > 0)
@@ -1250,7 +1250,7 @@ public partial class MainWindow : Window
     private static string Shorten(string text, int length)
         => text.Length <= length ? text.Replace('\n', ' ') : text[..length].Replace('\n', ' ') + "…";
 
-    private Control Attachment(string name, string? path, long? size, double? duration = null)
+    private Control Attachment(string name, string? path, long? size, double? duration = null, string? mediaType = null, string? sha256 = null)
     {
         if (path is null)
         {
@@ -1259,8 +1259,9 @@ public partial class MainWindow : Window
             return missing;
         }
 
+        var kind = mediaType ?? MediaTypes.FromName(name);
         var panel = new StackPanel { Spacing = 4 };
-        if (ImageExtensions.Contains(Path.GetExtension(path)))
+        if (kind is "image" or "sticker" or "gif" || ImageExtensions.Contains(Path.GetExtension(path)))
         {
             var image = new Image { MaxHeight = 320, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };
             // Decoded only once the row is on screen; the list is virtualised.
@@ -1287,12 +1288,23 @@ public partial class MainWindow : Window
             image.DoubleTapped += (_, _) => OpenPath(path);
             panel.Children.Add(image);
         }
+        else if (kind == "video" && sha256 is not null)
+        {
+            var still = new Image { MaxHeight = 320, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };
+            LoadVideoStill(still, sha256, path);
+            ToolTip.SetTip(still, "Double-click to open");
+            still.DoubleTapped += (_, _) => OpenPath(path);
+            panel.Children.Add(still);
+        }
 
         var button = new Button { HorizontalAlignment = HorizontalAlignment.Left };
         button.Classes.Add("pill");
         button.Classes.Add("amber");
         var length = duration is { } d ? $" · {TimeSpan.FromSeconds(Math.Round(d)):m\\:ss}" : "";
-        button.Content = ActionIcons.Label(ActionIcons.Paperclip, $"{name} · {Format.Bytes(size ?? 0)}{length}", "amber");
+        var label = kind == "video" ? $"Video · {Format.Bytes(size ?? 0)}{length}" : $"{name} · {Format.Bytes(size ?? 0)}{length}";
+        var glyph = kind == "video" ? ActionIcons.Video : ActionIcons.Paperclip;
+        button.Content = ActionIcons.Label(glyph, label, "amber");
+        ToolTip.SetTip(button, name);
         button.Click += (_, _) => OpenPath(path);
         panel.Children.Add(button);
         return panel;
@@ -1325,19 +1337,33 @@ public partial class MainWindow : Window
         return grid;
     }
 
-    /// <summary>A video's first frame, made by ffmpeg the first time its row is shown and kept.</summary>
+    /// <summary>A still from the middle of a video, made by ffmpeg the first time its row is shown and kept.</summary>
     private Control VideoPreview(StoredFile f)
     {
         var image = new Image { Width = 64, Height = 64, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Left };
+        return LoadVideoStill(image, f.Sha256, f.Path);
+    }
+
+    /// <summary>Fills an image with the video's kept still once the row is on screen, and drops it when the row scrolls away.</summary>
+    private Control LoadVideoStill(Image image, string sha256, string path)
+    {
+        var request = 0;
         image.AttachedToVisualTree += async (_, _) =>
         {
             if (image.Source is not null) return;
-            var preview = await Task.Run(() => _library.VideoPreview(f.Sha256, f.Path));
-            if (preview is null || image.Source is not null) return;
-            try { image.Source = new Bitmap(preview); } catch (Exception) { /* no frame */ }
+            var mine = Interlocked.Increment(ref request);
+            var preview = await Task.Run(() => _library.VideoPreview(sha256, path));
+            if (preview is null) return;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (mine != Volatile.Read(ref request) || image.Source is not null) return;
+                try { image.Source = new Bitmap(preview); }
+                catch (Exception ex) { AppLog.Error($"Could not show {preview}", ex); }
+            });
         };
         image.DetachedFromVisualTree += (_, _) =>
         {
+            Interlocked.Increment(ref request);
             (image.Source as IDisposable)?.Dispose();
             image.Source = null;
         };
@@ -1355,7 +1381,7 @@ public partial class MainWindow : Window
         {
             var icon = new TextBlock
             {
-                Text = ActionIcons.Glyph(f.MediaType == "video" ? "f03d" : f.MediaType == "audio" ? "f028" : "f15b"),
+                Text = ActionIcons.Glyph(f.MediaType == "video" ? ActionIcons.Video : f.MediaType == "audio" ? ActionIcons.VolumeHigh : "f15b"),
                 FontFamily = ActionIcons.Solid,
                 Foreground = Palette.Amber.Brush500,
                 FontSize = 20,

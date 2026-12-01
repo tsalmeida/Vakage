@@ -108,7 +108,7 @@
                     <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Irrelevant" Hue="orange" />
                   </Button>
                   <Button Classes="pill orange" Click="OnMessagesCompressClick" Margin="0,2,8,2"
-                          ToolTip.Tip="Keep a small version of their media: documents become text, pictures a thumbnail (or their words), videos a picture of the first frame">
+                          ToolTip.Tip="Keep a small version of their media: documents become text, pictures a thumbnail (or their words), videos a picture from the middle">
                     <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Compress}" Text="Compress" Hue="orange" />
                   </Button>
                   <Button Classes="pill orange" Click="OnMessagesDeleteMediaClick" Margin="0,2,8,2"

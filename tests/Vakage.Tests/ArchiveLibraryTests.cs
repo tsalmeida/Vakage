@@ -211,4 +211,18 @@ public sealed class ArchiveLibraryTests : IDisposable
         library.SetSelfName(me.Id, "Eu");
         Assert.Equal("Eu", library.SelfNameFor(me.Id));
     }
+
+    [Fact]
+    public void A_video_message_keeps_its_kind_and_the_file_hash()
+    {
+        var library = ArchiveLibrary.Open(Path.Combine(_dir, "library"));
+        var me = library.AddAccount("Tiago");
+        var ana = library.ImportWhatsApp(me.Id, AndroidZip("Ana", AnaChat,
+            ("IMG-20200312-WA0001.jpg", Photo), ("VID-20200312-WA0002.mp4", BigVideo)));
+
+        var video = library.Messages([ana.ChatId]).Single(m => m.AttachmentName == "VID-20200312-WA0002.mp4");
+        Assert.Equal("video", video.MediaType);
+        Assert.False(string.IsNullOrWhiteSpace(video.FileSha256));
+        Assert.NotNull(video.FilePath);
+    }
 }

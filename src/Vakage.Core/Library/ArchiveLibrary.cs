@@ -27,7 +27,7 @@ public sealed record StoredMessage(long Id, long ChatId, DateTime SentAt, string
     long? FileId, string? FilePath, long? FileSize, bool Forwarded = false, string? Reduced = null, string? ThumbPath = null, string? FileText = null,
     bool Starred = false, string? QuotedSender = null, string? QuotedBody = null, string? LinkTitle = null, string? LinkUrl = null,
     string? MessageThumb = null, string? VCard = null, int? ForwardScore = null, string? SenderKey = null, bool MediaDeleted = false,
-    double? Duration = null)
+    double? Duration = null, string? MediaType = null, string? FileSha256 = null)
 {
     /// <summary>Written by the account's owner.</summary>
     public bool FromMe => SenderKey == "me";
@@ -790,7 +790,7 @@ public sealed partial class ArchiveLibrary
             SELECT m.id, m.chat_id, m.sent_at, m.sender, m.body, m.kind, m.attachment_name, m.file_id, f.sha256, f.ext, f.size,
                    m.sent_utc, m.forwarded, f.reduced, f.thumb, f.text,
                    m.starred, q.sender, q.body, q.attachment_name, m.link_title, m.link_url, m.thumb, m.vcard, m.forward_score,
-                   m.sender_key, m.media_deleted, m.duration
+                   m.sender_key, m.media_deleted, m.duration, m.media_type
             FROM messages m LEFT JOIN files f ON f.id = m.file_id
             LEFT JOIN messages q ON m.reply_to IS NOT NULL AND q.chat_id = m.chat_id AND q.source_id IN (m.reply_to || '|0', m.reply_to || '|1')
             WHERE m.chat_id IN ({ids}) ORDER BY coalesce(m.sent_utc, m.sent_at), m.chat_id, m.seq
@@ -816,7 +816,9 @@ public sealed partial class ArchiveLibrary
                 r.IsDBNull(24) ? null : r.GetInt32(24),
                 r.IsDBNull(25) ? null : r.GetString(25),
                 r.GetInt64(26) == 1,
-                r.IsDBNull(27) ? null : r.GetDouble(27)));
+                r.IsDBNull(27) ? null : r.GetDouble(27),
+                r.IsDBNull(28) ? null : r.GetString(28),
+                r.IsDBNull(8) ? null : r.GetString(8)));
     }
 
     // ----- Managing -----
@@ -896,18 +898,19 @@ public sealed partial class ArchiveLibrary
         long freed = 0;
         foreach (var o in orphans)
         {
-            var path = StorePath(o.Sha, o.Ext);
-            try
+            foreach (var path in new[] { StorePath(o.Sha, o.Ext), VideoPreviewPath(o.Sha) })
             {
-                if (File.Exists(path))
+                try
                 {
+                    if (!File.Exists(path)) continue;
+                    var size = path == StorePath(o.Sha, o.Ext) ? o.Size : new FileInfo(path).Length;
                     File.Delete(path);
-                    freed += o.Size;
+                    freed += size;
                 }
-            }
-            catch (IOException)
-            {
-                // The row is gone; a file left behind is harmless and found by its hash later.
+                catch (IOException)
+                {
+                    // The row is gone; a file left behind is harmless and found by its hash later.
+                }
             }
         }
         return freed;
