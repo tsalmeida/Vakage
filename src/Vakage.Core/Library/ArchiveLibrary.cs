@@ -156,6 +156,8 @@ public sealed partial class ArchiveLibrary
         AddColumns(conn, "messages", ("reply_to", "TEXT"), ("reply_sender", "TEXT"), ("starred", "INTEGER NOT NULL DEFAULT 0"),
             ("forward_score", "INTEGER"), ("link_url", "TEXT"), ("link_title", "TEXT"), ("link_snippet", "TEXT"), ("vcard", "TEXT"),
             ("mime", "TEXT"), ("thumb", "TEXT"), ("original_sender", "TEXT"), ("mentions", "TEXT"), ("raw_meta", "BLOB"), ("raw_receipts", "BLOB"));
+        // Replies to one message are found by the stanza id they quote, inside that chat.
+        Exec(conn, "CREATE INDEX IF NOT EXISTS messages_reply ON messages(chat_id, reply_to)");
         AddColumns(conn, "chats", ("created_utc", "TEXT"), ("creator_key", "TEXT"), ("noisy", "INTEGER NOT NULL DEFAULT 0"),
             ("archived", "INTEGER NOT NULL DEFAULT 0"));
         AddColumns(conn, "messages", ("duration", "REAL"), ("media_size", "INTEGER"), ("media_deleted", "INTEGER NOT NULL DEFAULT 0"));
@@ -785,40 +787,61 @@ public sealed partial class ArchiveLibrary
     {
         if (chatIds.Count == 0) return [];
         using var conn = Connect();
-        var ids = string.Join(",", chatIds.Select(i => i.ToString(CultureInfo.InvariantCulture)));
-        return Query(conn, $"""
-            SELECT m.id, m.chat_id, m.sent_at, m.sender, m.body, m.kind, m.attachment_name, m.file_id, f.sha256, f.ext, f.size,
-                   m.sent_utc, m.forwarded, f.reduced, f.thumb, f.text,
-                   m.starred, q.sender, q.body, q.attachment_name, m.link_title, m.link_url, m.thumb, m.vcard, m.forward_score,
-                   m.sender_key, m.media_deleted, m.duration, m.media_type
-            FROM messages m LEFT JOIN files f ON f.id = m.file_id
-            LEFT JOIN messages q ON m.reply_to IS NOT NULL AND q.chat_id = m.chat_id AND q.source_id IN (m.reply_to || '|0', m.reply_to || '|1')
-            WHERE m.chat_id IN ({ids}) ORDER BY coalesce(m.sent_utc, m.sent_at), m.chat_id, m.seq
-            """,
-            r => new StoredMessage(r.GetInt64(0), r.GetInt64(1),
-                r.IsDBNull(11) ? Parse(r.GetString(2)) : ShownTime(r.GetString(11)),
-                r.IsDBNull(3) ? null : r.GetString(3),
-                r.GetString(4), KindFrom(r.GetString(5)), r.IsDBNull(6) ? null : r.GetString(6),
-                r.IsDBNull(7) ? null : r.GetInt64(7),
-                r.IsDBNull(8) || !r.IsDBNull(13) ? null : StorePath(r.GetString(8), r.GetString(9)),
-                r.IsDBNull(10) ? null : r.GetInt64(10),
-                r.GetInt64(12) == 1,
-                r.IsDBNull(13) ? null : r.GetString(13),
-                r.IsDBNull(14) ? null : Path.Combine(Root, r.GetString(14)),
-                r.IsDBNull(15) ? null : r.GetString(15),
-                r.GetInt64(16) == 1,
-                r.IsDBNull(17) ? null : r.GetString(17),
-                r.IsDBNull(18) ? null : (r.GetString(18).Length > 0 ? r.GetString(18) : r.IsDBNull(19) ? null : r.GetString(19)),
-                r.IsDBNull(20) ? null : r.GetString(20),
-                r.IsDBNull(21) ? null : r.GetString(21),
-                r.IsDBNull(22) ? null : Path.Combine(Root, r.GetString(22)),
-                r.IsDBNull(23) ? null : r.GetString(23),
-                r.IsDBNull(24) ? null : r.GetInt32(24),
-                r.IsDBNull(25) ? null : r.GetString(25),
-                r.GetInt64(26) == 1,
-                r.IsDBNull(27) ? null : r.GetDouble(27),
-                r.IsDBNull(28) ? null : r.GetString(28),
-                r.IsDBNull(8) ? null : r.GetString(8)));
+        return Query(conn, MessageSelect + $" WHERE m.chat_id IN ({IdList(chatIds)}) ORDER BY coalesce(m.sent_utc, m.sent_at), m.chat_id, m.seq", MapMessage);
+    }
+
+    private const string MessageSelect = """
+        SELECT m.id, m.chat_id, m.sent_at, m.sender, m.body, m.kind, m.attachment_name, m.file_id, f.sha256, f.ext, f.size,
+               m.sent_utc, m.forwarded, f.reduced, f.thumb, f.text,
+               m.starred, q.sender, q.body, q.attachment_name, m.link_title, m.link_url, m.thumb, m.vcard, m.forward_score,
+               m.sender_key, m.media_deleted, m.duration, m.media_type
+        FROM messages m LEFT JOIN files f ON f.id = m.file_id
+        LEFT JOIN messages q ON m.reply_to IS NOT NULL AND q.chat_id = m.chat_id AND q.source_id IN (m.reply_to || '|0', m.reply_to || '|1')
+        """;
+
+    private StoredMessage MapMessage(SqliteDataReader r) => new(r.GetInt64(0), r.GetInt64(1),
+        r.IsDBNull(11) ? Parse(r.GetString(2)) : ShownTime(r.GetString(11)),
+        r.IsDBNull(3) ? null : r.GetString(3),
+        r.GetString(4), KindFrom(r.GetString(5)), r.IsDBNull(6) ? null : r.GetString(6),
+        r.IsDBNull(7) ? null : r.GetInt64(7),
+        r.IsDBNull(8) || !r.IsDBNull(13) ? null : StorePath(r.GetString(8), r.GetString(9)),
+        r.IsDBNull(10) ? null : r.GetInt64(10),
+        r.GetInt64(12) == 1,
+        r.IsDBNull(13) ? null : r.GetString(13),
+        r.IsDBNull(14) ? null : Path.Combine(Root, r.GetString(14)),
+        r.IsDBNull(15) ? null : r.GetString(15),
+        r.GetInt64(16) == 1,
+        r.IsDBNull(17) ? null : r.GetString(17),
+        r.IsDBNull(18) ? null : (r.GetString(18).Length > 0 ? r.GetString(18) : r.IsDBNull(19) ? null : r.GetString(19)),
+        r.IsDBNull(20) ? null : r.GetString(20),
+        r.IsDBNull(21) ? null : r.GetString(21),
+        r.IsDBNull(22) ? null : Path.Combine(Root, r.GetString(22)),
+        r.IsDBNull(23) ? null : r.GetString(23),
+        r.IsDBNull(24) ? null : r.GetInt32(24),
+        r.IsDBNull(25) ? null : r.GetString(25),
+        r.GetInt64(26) == 1,
+        r.IsDBNull(27) ? null : r.GetDouble(27),
+        r.IsDBNull(28) ? null : r.GetString(28),
+        r.IsDBNull(8) ? null : r.GetString(8));
+
+    /// <summary>Messages by id. A quoted-message join never adds a second row for the same id.</summary>
+    private Dictionary<long, StoredMessage> LoadMessages(SqliteConnection conn, IReadOnlyCollection<long> ids)
+    {
+        var map = new Dictionary<long, StoredMessage>();
+        if (ids.Count == 0) return map;
+        foreach (var m in Query(conn, MessageSelect + $" WHERE m.id IN ({IdList(ids)})", MapMessage))
+            map[m.Id] = m;
+        return map;
+    }
+
+    private static string IdList(IReadOnlyCollection<long> ids)
+        => string.Join(",", ids.Select(i => i.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>WhatsApp's stanza id, without the direction Vakage appends (<c>|0</c> or <c>|1</c>).</summary>
+    private static string? StanzaId(string? sourceId)
+    {
+        if (sourceId is null || sourceId.Length < 3) return sourceId;
+        return sourceId[^2] == '|' && sourceId[^1] is '0' or '1' ? sourceId[..^2] : sourceId;
     }
 
     // ----- Managing -----

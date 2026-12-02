@@ -307,7 +307,12 @@ public partial class MainWindow : Window
                 : $"{shown:N0} of {_conversations.Count:N0} match \"{query}\". Ctrl+click to select several.";
     }
 
-    private void OnConversationSelectionChanged(object? sender, SelectionChangedEventArgs e) => ShowSelectedConversation();
+    private void OnConversationSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // ShowConversationList sets the selection itself and then draws the pane.
+        if (_loading) return;
+        ShowSelectedConversation();
+    }
 
     private List<Conversation> SelectedConversations()
         => ConversationList.SelectedItems?.OfType<Conversation>().ToList() ?? [];
@@ -315,6 +320,10 @@ public partial class MainWindow : Window
     /// <summary>One chat history of a person shown alone; null shows all of them together.</summary>
     private long? _history;
     private Conversation? _shown;
+    /// <summary>Set by Open at message, so the next draw of the conversation lands on that history and that message.</summary>
+    private bool _pinHistory;
+    private long? _pinnedHistory;
+    private long? _scrollMessage;
 
     private List<object> _rows = [];
 
@@ -339,7 +348,15 @@ public partial class MainWindow : Window
         }
 
         var c = selected[0];
-        if (_shown?.ChatIds.SequenceEqual(c.ChatIds) != true) _history = null;
+        if (_pinHistory)
+        {
+            _history = _pinnedHistory;
+            _pinHistory = false;
+        }
+        else if (_shown?.ChatIds.SequenceEqual(c.ChatIds) != true)
+        {
+            _history = null;
+        }
         _shown = c;
         var chats = _library.Chats(_account!.Id).Where(x => c.ChatIds.Contains(x.Id)).ToList();
         var noisy = chats.Count > 0 && chats.All(x => x.Noisy);
@@ -376,11 +393,31 @@ public partial class MainWindow : Window
         }
         _rows = rows;
         MessageList.ItemsSource = rows;
+        var highlight = false;
+        if (_scrollMessage is { } messageId)
+        {
+            var found = rows.FindIndex(r => r is StoredMessage m && m.Id == messageId);
+            _scrollMessage = null;
+            if (found >= 0)
+            {
+                scrollTo = found;
+                highlight = true;
+            }
+        }
         // Opens on the latest message, as a chat does; after layout, or it lands short.
         if (rows.Count > 0)
         {
             var target = Math.Clamp(scrollTo ?? rows.Count - 1, 0, rows.Count - 1);
-            Dispatcher.UIThread.Post(() => MessageList.ScrollIntoView(target), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() =>
+            {
+                MessageList.ScrollIntoView(target);
+                if (highlight && _rows.ElementAtOrDefault(target) is StoredMessage)
+                {
+                    MessageList.SelectedItems?.Clear();
+                    MessageList.SelectedItems?.Add(_rows[target]);
+                    Dispatcher.UIThread.Post(() => MessageList.ScrollIntoView(target), DispatcherPriority.Background);
+                }
+            }, DispatcherPriority.Background);
         }
     }
 
@@ -930,6 +967,7 @@ public partial class MainWindow : Window
         var selected = SelectedFiles();
         MarkImportantButton.IsEnabled = MarkIrrelevantButton.IsEnabled = ClearMarkButton.IsEnabled = selected.Count > 0;
         OpenFileButton.IsEnabled = selected.Count == 1 && selected[0].Reduced is null;
+        FileContextButton.IsEnabled = selected.Count == 1;
     }
 
     private void OnMarkClick(object? sender, RoutedEventArgs e)
@@ -1013,6 +1051,53 @@ public partial class MainWindow : Window
     {
         if (SelectedFiles() is [{ Reduced: null } f]) OpenPath(f.Path);
     }
+
+    private async void OnFileContextClick(object? sender, RoutedEventArgs e)
+    {
+        if (_account is null || SelectedFiles() is not [var file]) return;
+        var filter = _shownFilter?.ChatIds ?? [];
+        var accountId = _account.Id;
+        var uses = await Task.Run(() => _library.FileUses(accountId, file.Id, filter));
+        if (uses.Count == 0)
+        {
+            Status("This file is not attached to a message in this account.");
+            return;
+        }
+        var across = filter.Count > 1;
+        var titles = across ? _chatTitleById : null;
+        var jump = await FileContextView.Show(this, file.Name, uses,
+            index => _library.MediaContextOf(uses[index].MessageId, filter),
+            m => Bubble(m, new TitleScope(titles)),
+            across);
+        if (jump is { } to) OpenAt(to.ChatId, to.MessageId, oneHistory: filter.Count <= 1);
+    }
+
+    /// <summary>Shows the conversation that holds this message, scrolled to it.</summary>
+    private void OpenAt(long chatId, long messageId, bool oneHistory)
+    {
+        var conversation = _conversations.FirstOrDefault(c => c.ChatIds.Contains(chatId));
+        if (conversation is null)
+        {
+            Status("That conversation is not in this account.");
+            return;
+        }
+        _pinHistory = true;
+        _pinnedHistory = oneHistory && conversation.IsJoined ? chatId : null;
+        _scrollMessage = messageId;
+        ShowTab(files: false);
+        if (!string.IsNullOrEmpty(ConversationSearch.Text))
+        {
+            _loading = true;
+            ConversationSearch.Text = "";
+            _searchReturn = null;
+            _loading = false;
+        }
+        ShowConversationList(conversation.ChatIds, selectFirst: false, refreshPane: true);
+        Status($"Opened {conversation.Title} at that message.");
+    }
+
+    /// <summary>Chat titles to print on a bubble. Null titles means print none, even if a conversation is open.</summary>
+    private readonly record struct TitleScope(IReadOnlyDictionary<long, string>? Titles);
 
     private void OnFileDoubleTapped(object? sender, TappedEventArgs e)
     {
@@ -1100,7 +1185,7 @@ public partial class MainWindow : Window
         return t;
     }
 
-    private Control Bubble(StoredMessage m)
+    private Control Bubble(StoredMessage m, TitleScope? titles = null)
     {
         if (m.Kind == MessageKind.System)
         {
@@ -1119,12 +1204,13 @@ public partial class MainWindow : Window
 
         var mine = m.FromMe || (m.SenderKey is null && _selfName is not null && m.Sender == _selfName);
         var content = new StackPanel { Spacing = 4 };
+        var chatTitles = titles is { } given ? given.Titles : _chatTitles;
 
         var meta = new TextBlock
         {
             Text = (m.Starred ? "★ " : "") + $"{m.Sender} · {m.SentAt:HH:mm}" +
                    (m.Forwarded ? m.ForwardScore >= 5 ? " · forwarded many times" : " · forwarded" : "") +
-                   (_chatTitles is not null && _chatTitles.TryGetValue(m.ChatId, out var from) ? $" · {from}" : ""),
+                   (chatTitles is not null && chatTitles.TryGetValue(m.ChatId, out var from) ? $" · {from}" : ""),
             TextWrapping = TextWrapping.Wrap,
         };
         meta.Classes.Add("caption");

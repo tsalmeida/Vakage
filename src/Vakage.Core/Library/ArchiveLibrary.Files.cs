@@ -50,6 +50,22 @@ public sealed record ReduceResult(int ToText, int ToThumbnail, int Removed, int 
 /// <summary>One page of a file list, and how many files the filter matches in all.</summary>
 public sealed record FilePage(IReadOnlyList<StoredFile> Files, int Total);
 
+/// <summary>One time a stored file was sent. Most recent first when listed.</summary>
+public sealed record FileUse(long MessageId, long ChatId, string ChatTitle, DateTime SentAt, string? Sender);
+
+/// <summary>
+/// The messages around one send of a file, and the messages that quote it.
+/// <paramref name="Before"/> and <paramref name="After"/> are in conversation
+/// order (oldest first), at most ten each. <paramref name="Replies"/> is every
+/// message in that same chat whose reply points at this one, most recent first.
+/// </summary>
+public sealed record MediaContext(
+    StoredMessage Message,
+    string ChatTitle,
+    IReadOnlyList<StoredMessage> Before,
+    IReadOnlyList<StoredMessage> After,
+    IReadOnlyList<StoredMessage> Replies);
+
 /// <summary>How many files share one standing, in the words the Files screen shows.</summary>
 public sealed record StandingBucket(string Label, int Count);
 
@@ -70,6 +86,9 @@ public sealed partial class ArchiveLibrary
 {
     public const string Important = "important";
     public const string Irrelevant = "irrelevant";
+
+    /// <summary>How many messages each side of a file the context view shows.</summary>
+    public const int ContextRadius = 10;
 
     /// <summary>
     /// The words a file's standing is shown as. A mark wins outright; a suggestion
@@ -669,6 +688,94 @@ public sealed partial class ArchiveLibrary
         if (text is not null)
             Exec(conn, "UPDATE files SET text = $x WHERE id = $f", ("$x", text), ("$f", fileId));
         return text;
+    }
+
+    /// <summary>
+    /// Each time <paramref name="fileId"/> was sent in this account, most recent
+    /// first. <paramref name="chatIds"/> limits that to one conversation (the
+    /// Files filter); an empty list is the whole account. Another account's
+    /// messages are never included.
+    /// </summary>
+    public IReadOnlyList<FileUse> FileUses(long accountId, long fileId, IReadOnlyList<long> chatIds)
+    {
+        using var conn = Connect();
+        var chats = chatIds.Count == 0 ? "" : $" AND m.chat_id IN ({IdList(chatIds)})";
+        return Query(conn, $"""
+            SELECT m.id, m.chat_id, c.title, m.sent_at, m.sent_utc, m.sender
+            FROM messages m JOIN chats c ON c.id = m.chat_id
+            WHERE m.file_id = $f AND c.account_id = $a {chats}
+            ORDER BY coalesce(m.sent_utc, m.sent_at) DESC, m.chat_id DESC, m.seq DESC
+            """,
+            r => new FileUse(r.GetInt64(0), r.GetInt64(1), r.GetString(2),
+                r.IsDBNull(4) ? Parse(r.GetString(3)) : ShownTime(r.GetString(4)),
+                r.IsDBNull(5) ? null : r.GetString(5)),
+            ("$f", fileId), ("$a", accountId));
+    }
+
+    /// <summary>
+    /// The ten messages before and after <paramref name="messageId"/>, and every
+    /// message in its chat that replies to it. <paramref name="streamChatIds"/>
+    /// is the conversation on screen (a joined person's histories, read as one
+    /// stream); when it does not contain this message, or mixes in another
+    /// account, the window stays inside this message's own chat. Accounts never mix.
+    /// </summary>
+    public MediaContext? MediaContextOf(long messageId, IReadOnlyList<long> streamChatIds, int radius = ContextRadius)
+    {
+        if (radius < 0) radius = 0;
+        if (radius > 50) radius = 50;
+        using var conn = Connect();
+        var anchor = Query(conn, """
+            SELECT m.chat_id, c.account_id, c.title, m.source_id
+            FROM messages m JOIN chats c ON c.id = m.chat_id
+            WHERE m.id = $id
+            """,
+            r => (ChatId: r.GetInt64(0), AccountId: r.GetInt64(1), Title: r.GetString(2), SourceId: r.IsDBNull(3) ? null : r.GetString(3)),
+            ("$id", messageId));
+        if (anchor.Count == 0) return null;
+        var (chatId, accountId, title, sourceId) = anchor[0];
+
+        List<long> stream;
+        if (streamChatIds.Count > 0 && streamChatIds.Contains(chatId))
+        {
+            stream = Query(conn, $"SELECT id FROM chats WHERE account_id = $a AND id IN ({IdList(streamChatIds)})", r => r.GetInt64(0), ("$a", accountId));
+            if (!stream.Contains(chatId)) stream = [chatId];
+        }
+        else
+        {
+            stream = [chatId];
+        }
+
+        var around = Query(conn, $"""
+            WITH stream AS (
+              SELECT m.id, row_number() OVER (ORDER BY coalesce(m.sent_utc, m.sent_at), m.chat_id, m.seq) AS n
+              FROM messages m WHERE m.chat_id IN ({IdList(stream)})
+            )
+            SELECT id FROM stream
+            WHERE n BETWEEN (SELECT n FROM stream WHERE id = $id) - $r AND (SELECT n FROM stream WHERE id = $id) + $r
+            ORDER BY n
+            """, r => r.GetInt64(0), ("$id", messageId), ("$r", radius));
+        if (around.Count == 0) around = [messageId];
+
+        var stanza = StanzaId(sourceId);
+        var replies = stanza is null
+            ? []
+            : Query(conn, """
+                SELECT m.id FROM messages m
+                WHERE m.chat_id = $c AND m.reply_to = $s AND m.id <> $id
+                ORDER BY coalesce(m.sent_utc, m.sent_at) DESC, m.seq DESC
+                """, r => r.GetInt64(0), ("$c", chatId), ("$s", stanza), ("$id", messageId));
+
+        var loaded = LoadMessages(conn, around.Concat(replies).Distinct().ToList());
+        if (!loaded.TryGetValue(messageId, out var message)) return null;
+        var at = around.IndexOf(messageId);
+        if (at < 0) at = 0;
+        StoredMessage? Take(long id) => loaded.GetValueOrDefault(id);
+        return new MediaContext(
+            message,
+            title,
+            around.Take(at).Select(Take).OfType<StoredMessage>().ToList(),
+            around.Skip(at + 1).Select(Take).OfType<StoredMessage>().ToList(),
+            replies.Select(Take).OfType<StoredMessage>().ToList());
     }
 
     private string ThumbPathFor(string sha256) => Path.Combine(Root, ThumbRelative(sha256));

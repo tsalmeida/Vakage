@@ -182,6 +182,10 @@
               <Button Classes="pill amber" x:Name="OpenFileButton" Click="OnOpenFileClick" IsEnabled="False" Margin="0,4,8,4">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FolderOpen}" Text="Open" Hue="amber" />
               </Button>
+              <Button Classes="pill indigo" x:Name="FileContextButton" Click="OnFileContextClick" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="The ten messages before this file and the ten after, and any message that replies to it">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Comments}" Text="Context" Hue="indigo" />
+              </Button>
               <Button Classes="pill amber" x:Name="SelectPageButton" Click="OnSelectPageClick" IsEnabled="False" Margin="0,4,8,4"
                       ToolTip.Tip="Select every file on this page. Shift+click and Ctrl+click still pick one by one.">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Check}" Text="Select page" Hue="amber" />

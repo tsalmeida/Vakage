@@ -175,6 +175,79 @@ public sealed class WhatsAppIosDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void A_file_shows_the_messages_around_it_and_the_replies_to_it()
+    {
+        using (var conn = Open())
+        {
+            for (var i = 1; i <= 12; i++)
+                Exec(conn, $"INSERT INTO ZWAMESSAGE VALUES ({100 + i}, 1, {690000000 + i}, 0, 0, 'antes {i}', '5511@s.whatsapp.net', NULL, NULL, NULL, 'P{i}', 0, 0, NULL);");
+            for (var i = 1; i <= 12; i++)
+                Exec(conn, $"INSERT INTO ZWAMESSAGE VALUES ({200 + i}, 1, {710000000 + i}, 1, 0, 'depois {i}', NULL, NULL, NULL, NULL, 'N{i}', 0, 0, NULL);");
+            // The same photo, sent earlier on the old number. A message in between the two histories.
+            Exec(conn, "INSERT INTO ZWAMESSAGE VALUES (30, 2, 600000100, 0, 1, NULL, '24499@s.whatsapp.net', NULL, NULL, 1, 'B2', 0, 0, NULL);");
+            Exec(conn, "INSERT INTO ZWAMESSAGE VALUES (31, 2, 700000015, 0, 0, 'entre', '24499@s.whatsapp.net', NULL, NULL, NULL, 'B3', 0, 0, NULL);");
+            var quote = Quote("A3", "5511@s.whatsapp.net");
+            Exec(conn, $"INSERT INTO ZWAMEDIAITEM VALUES (40, NULL, NULL, 0, 0, {quote}, NULL, NULL, NULL, NULL);");
+            Exec(conn, "INSERT INTO ZWAMESSAGE VALUES (40, 1, 720000000, 1, 0, 'Sobre a foto', NULL, NULL, NULL, 40, 'A40', 0, 0, NULL);");
+            Exec(conn, $"INSERT INTO ZWAMEDIAITEM VALUES (41, NULL, NULL, 0, 0, {quote}, NULL, NULL, NULL, NULL);");
+            Exec(conn, "INSERT INTO ZWAMESSAGE VALUES (41, 2, 720000100, 0, 0, 'Outro chat', '24499@s.whatsapp.net', NULL, NULL, 41, 'B4', 0, 0, NULL);");
+        }
+        SqliteConnection.ClearAllPools();
+
+        var library = ArchiveLibrary.Open(Path.Combine(_dir, "library"));
+        var me = library.AddAccount("Tiago");
+        library.ImportWhatsAppIos(me.Id, Container);
+        var photo = library.Files(me.Id).Single(f => f.Name == "photo-1.jpg");
+        var ana = library.Chats(me.Id).Single(c => c.Title == "Ana (+5511)").Id;
+        var old = library.Chats(me.Id).Single(c => c.Title == "Ana (+24499)").Id;
+
+        var uses = library.FileUses(me.Id, photo.Id, []);
+        Assert.Equal(2, uses.Count);
+        Assert.Equal(("Ana (+5511)", "Ana"), (uses[0].ChatTitle, uses[0].Sender));
+        Assert.True(uses[0].SentAt > uses[1].SentAt);
+        Assert.Equal(uses[1].ChatId, library.FileUses(me.Id, photo.Id, [old]).Single().ChatId);
+
+        var alone = library.MediaContextOf(uses[0].MessageId, [ana])!;
+        Assert.Equal("O jardim", alone.Message.Body);
+        Assert.Equal(10, alone.Before.Count);
+        Assert.Equal("Oi", alone.Before[^1].Body);
+        Assert.Equal("antes 5", alone.Before[0].Body);
+        Assert.DoesNotContain(alone.Before, m => m.Body == "entre");
+        Assert.Equal(10, alone.After.Count);
+        Assert.Equal("Notes 1-2. final?", alone.After[0].AttachmentName);
+        Assert.Equal("depois 6", alone.After[^1].Body);
+        Assert.DoesNotContain(alone.After, m => m.Body is "depois 7" or "Sobre a foto");
+        Assert.Equal("Sobre a foto", alone.Replies.Single().Body);
+
+        var both = library.MediaContextOf(uses[0].MessageId, [ana, old])!;
+        Assert.Equal("entre", both.Before[^1].Body);
+        Assert.Equal("Sobre a foto", both.Replies.Single().Body);
+
+        var start = library.MediaContextOf(library.Messages([ana]).First(m => m.Body == "antes 1").Id, [])!;
+        Assert.Empty(start.Before);
+        Assert.Equal(10, start.After.Count);
+
+        var rita = library.AddAccount("Rita");
+        library.ImportWhatsAppIos(rita.Id, Container);
+        Assert.Equal(2, library.FileUses(me.Id, photo.Id, []).Count);
+        Assert.DoesNotContain(library.FileUses(rita.Id, photo.Id, []), u => u.MessageId == uses[0].MessageId);
+        Assert.Equal("Oi", library.MediaContextOf(uses[0].MessageId, library.Chats(rita.Id).Select(c => c.Id).ToList())!.Before[^1].Body);
+    }
+
+    /// <summary>WhatsApp's protocol-buffer quote: field 5 the stanza, field 6 the sender.</summary>
+    private static string Quote(string stanza, string sender)
+    {
+        var id = System.Text.Encoding.UTF8.GetBytes(stanza);
+        var who = System.Text.Encoding.UTF8.GetBytes(sender);
+        var bytes = new List<byte> { 0x2A, (byte)id.Length };
+        bytes.AddRange(id);
+        bytes.Add(0x32);
+        bytes.Add((byte)who.Length);
+        bytes.AddRange(who);
+        return "X'" + Convert.ToHexString(bytes.ToArray()) + "'";
+    }
+
+    [Fact]
     public void Keeps_replies_stars_previews_thumbnails_people_and_groups()
     {
         File.WriteAllBytes(Path.Combine(Media, "video.thumb"), [9, 9, 9]);
