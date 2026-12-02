@@ -166,7 +166,8 @@
               <ComboBox x:Name="TypeBox" MinWidth="140" SelectionChanged="OnFilesFilterChanged" Margin="0,4,8,4" />
               <ComboBox x:Name="OrderBox" MinWidth="160" SelectionChanged="OnFilesFilterChanged" Margin="0,4,16,4" />
               <ComboBox x:Name="SenderModeBox" MinWidth="150" SelectionChanged="OnFilesFilterChanged" Margin="0,4,8,4" />
-              <ComboBox x:Name="SenderBox" MinWidth="220" SelectionChanged="OnFilesFilterChanged" Margin="0,4,16,4" />
+              <ComboBox x:Name="SenderBox" MinWidth="220" SelectionChanged="OnFilesFilterChanged" Margin="0,4,16,4"
+                        ToolTip.Tip="Who sent the file. With one chat chosen, only the people in that chat, and only what they sent there" />
               <Button Classes="pill lime" x:Name="MarkImportantButton" Click="OnMarkClick" Tag="important" IsEnabled="False" Margin="0,4,8,4"
                       ToolTip.Tip="Mark the selected files important: kept whole, never reduced, never deleted with a chat">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Mark important" Hue="lime" />

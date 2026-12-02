@@ -446,6 +446,7 @@ public partial class MainWindow : Window
         _loading = true;
         WithBox.SelectedItem = (WithBox.ItemsSource as IEnumerable<WithChoice>)?.FirstOrDefault(w => w.ChatIds.SequenceEqual(c.ChatIds));
         _loading = false;
+        ReloadSenderChoices();
         _filePage = 0;
         _refreshStandings = true;
         ShowTab(files: true);
@@ -628,10 +629,7 @@ public partial class MainWindow : Window
     private void ReloadFiles()
     {
         _loading = true;
-        var senders = _account is null ? [] : _library.Senders(_account.Id).ToList();
-        var previous = SenderBox.SelectedItem as string;
-        SenderBox.ItemsSource = new[] { "Anyone" }.Concat(senders).ToList();
-        SenderBox.SelectedItem = previous is not null && senders.Contains(previous) ? previous : "Anyone";
+        ReloadSenderChoices();
         _loading = false;
         if (_account?.Id != _filesAccount)
         {
@@ -646,9 +644,24 @@ public partial class MainWindow : Window
     private void OnFilesFilterChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
+        // The people who can be picked follow the chat. Changing With rebuilds that list.
+        if (ReferenceEquals(sender, WithBox)) ReloadSenderChoices();
         _filePage = 0;
         _refreshStandings = true;
         ShowFiles();
+    }
+
+    /// <summary>Sent by: everyone in the account, or only the people in the chosen chat. Whoever wrote last is first.</summary>
+    private void ReloadSenderChoices()
+    {
+        var chatIds = (WithBox.SelectedItem as WithChoice)?.ChatIds ?? [];
+        var senders = _account is null ? [] : _library.Senders(_account.Id, chatIds).ToList();
+        var previous = SenderBox.SelectedItem as string;
+        var was = _loading;
+        _loading = true;
+        SenderBox.ItemsSource = new[] { "Anyone" }.Concat(senders).ToList();
+        SenderBox.SelectedItem = previous is not null && senders.Contains(previous) ? previous : "Anyone";
+        _loading = was;
     }
 
     private void OnStandingChanged(object? sender, SelectionChangedEventArgs e)

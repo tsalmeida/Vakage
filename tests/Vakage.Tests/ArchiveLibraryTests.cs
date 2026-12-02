@@ -153,6 +153,23 @@ public sealed class ArchiveLibraryTests : IDisposable
     }
 
     [Fact]
+    public void In_one_chat_sent_by_is_only_the_people_who_sent_there()
+    {
+        var library = ArchiveLibrary.Open(Path.Combine(_dir, "library"));
+        var me = library.AddAccount("Tiago");
+        var ana = library.ImportWhatsApp(me.Id, AndroidZip("Ana", AnaChat,
+            ("IMG-20200312-WA0001.jpg", Photo), ("VID-20200312-WA0002.mp4", BigVideo)));
+        // The same photo, sent by Tiago in another chat. It must not count as his inside Ana's.
+        library.ImportWhatsApp(me.Id, AndroidZip("Bruno", BrunoChat, ("IMG-20200314-WA0007.jpg", Photo)));
+
+        Assert.Equal(["Tiago", "Ana"], library.Senders(me.Id, [ana.ChatId]));
+        Assert.Equal(2, library.Files(me.Id, sender: "Ana", chatIds: [ana.ChatId]).Count);
+        Assert.Empty(library.Files(me.Id, sender: "Tiago", chatIds: [ana.ChatId]));
+        Assert.Equal(2, library.Files(me.Id, sender: "Tiago", excludeSender: true, chatIds: [ana.ChatId]).Count);
+        Assert.Single(library.Files(me.Id, sender: "Tiago"));
+    }
+
+    [Fact]
     public void Joined_chats_read_as_one_stream_and_part_again()
     {
         var library = ArchiveLibrary.Open(Path.Combine(_dir, "library"));

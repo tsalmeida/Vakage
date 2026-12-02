@@ -274,13 +274,18 @@ public sealed partial class ArchiveLibrary
         return found.Count > 0 ? found[0] : null;
     }
 
-    /// <summary>Everyone who wrote in the account's chats, whoever wrote last first.</summary>
-    public IReadOnlyList<string> Senders(long accountId)
+    /// <summary>
+    /// Everyone who wrote in the account, whoever wrote last first.
+    /// <paramref name="chatIds"/> limits that to one conversation (a person and
+    /// their histories, or a group). Another account's chats are left out.
+    /// </summary>
+    public IReadOnlyList<string> Senders(long accountId, IReadOnlyList<long>? chatIds = null)
     {
         using var conn = Connect();
-        return Query(conn, """
+        var chats = chatIds is { Count: > 0 } ? $" AND m.chat_id IN ({IdList(chatIds)})" : "";
+        return Query(conn, $"""
             SELECT m.sender FROM messages m JOIN chats c ON c.id = m.chat_id
-            WHERE c.account_id = $a AND m.sender IS NOT NULL
+            WHERE c.account_id = $a AND m.sender IS NOT NULL AND m.sender <> '' {chats}
             GROUP BY m.sender ORDER BY max(coalesce(m.sent_utc, m.sent_at)) DESC
             """, r => r.GetString(0), ("$a", accountId));
     }

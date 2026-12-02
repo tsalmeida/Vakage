@@ -239,9 +239,12 @@ public sealed partial class ArchiveLibrary
     private static (string Filter, (string Name, object Value)[] Parameters) FileFilterSql(long accountId, string? sender, bool excludeSender,
         FileList list, IReadOnlyList<long>? chatIds, IReadOnlyList<string>? mediaTypes, string? standing)
     {
+        // With a chat chosen, "sent by" is who sent the file in that chat. The same
+        // photo sent by someone else in another chat does not count.
+        var senderChats = sender is not null && chatIds is { Count: > 0 } ? $" AND m2.chat_id IN ({IdList(chatIds)})" : "";
         var filter = sender is null ? "" : excludeSender
-            ? " AND f.id NOT IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL)"
-            : " AND f.id IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL)";
+            ? $" AND f.id NOT IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL{senderChats})"
+            : $" AND f.id IN (SELECT m2.file_id FROM messages m2 JOIN chats c2 ON c2.id = m2.chat_id WHERE c2.account_id = $a AND m2.sender = $s AND m2.file_id IS NOT NULL{senderChats})";
         filter += list switch
         {
             FileList.Documents => " AND (f.doc_kind IS NOT NULL AND f.doc_kind <> 'text' OR f.ext IN ('.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.txt', '.rtf'))",
