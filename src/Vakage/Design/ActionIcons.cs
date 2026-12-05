@@ -18,6 +18,7 @@ public static class ActionIcons
 
     public const string ArrowDownWideShort = "f160";
     public const string Ban = "f05e";
+    public const string MagnifyingGlass = "f002";
     public const string BoxArchive = "f187";
     public const string CalendarDays = "f073";
     public const string Check = "f00c";

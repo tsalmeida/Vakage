@@ -7,9 +7,11 @@ namespace Vakage.Design;
 /// the same steps as the Tekhnexos site (see documents/companion-design-standard.md
 /// in the Tekhnexos repository). Use the names; never write an ad-hoc hex.
 ///
-/// Lime means positive and orange means negative, and nothing else is lime or
-/// orange. Every area has its hue (AI characters indigo, Habit Tracker cyan,
-/// constructs blue, …). An app's identity colour lives on its icon only.
+/// A button wears the colour its action wears on the site (config/icons.php and
+/// config/synermera.php there): lime creates and saves, orange backs out and
+/// removes a part, red deletes the whole, cyan edits and marks automatic AI work,
+/// yellow is prompt texts, entries and settings, purple is chat with an AI, green
+/// is dictionaries, blue is documents. An app's identity colour lives on its icon only.
 /// </summary>
 public static class Palette
 {
@@ -42,14 +44,15 @@ public static class Palette
     public static readonly Hue Sky = new("sky", C("#f0f9ff"), C("#dff2fe"), C("#74d4ff"), C("#00a6f4"), C("#0084d1"), C("#052f4a"));
     public static readonly Hue Violet = new("violet", C("#f5f3ff"), C("#ede9fe"), C("#c4b4ff"), C("#8e51ff"), C("#7f22fe"), C("#2f0d68"));
     public static readonly Hue Rose = new("rose", C("#fff1f2"), C("#ffe4e6"), C("#ffa1ad"), C("#ff2056"), C("#ec003f"), C("#4d0218"));
+    public static readonly Hue Yellow = new("yellow", C("#fefce8"), C("#fef9c2"), C("#ffdf20"), C("#f0b100"), C("#d08700"), C("#432004"));
     public static readonly Hue Fuchsia = new("fuchsia", C("#fdf4ff"), C("#fae8ff"), C("#f4a8ff"), C("#e12afb"), C("#c800de"), C("#4b004f"));
 
     /// <summary>A hue by the site's colour name, for a message's area; null when unknown.</summary>
     public static Hue? ByName(string? name) => name switch
     {
         "indigo" => Indigo, "cyan" => Cyan, "blue" => Blue, "green" => Green, "pink" => Pink, "amber" => Amber,
-        "purple" => Purple, "emerald" => Emerald, "teal" => Teal, "lime" => Lime, "orange" => Orange,
-        "slate" => Slate, "sky" => Sky, "violet" => Violet, "rose" => Rose, "fuchsia" => Fuchsia,
+        "purple" => Purple, "emerald" => Emerald, "teal" => Teal, "lime" => Lime, "orange" => Orange, "red" => Red,
+        "slate" => Slate, "sky" => Sky, "violet" => Violet, "rose" => Rose, "fuchsia" => Fuchsia, "yellow" => Yellow, "neutral" => Neutral,
         _ => null,
     };
 
@@ -59,6 +62,12 @@ public static class Palette
     // Meaning — reserved
     public static readonly Hue Lime = new("lime", C("#f7fee7"), C("#ecfcca"), C("#bbf451"), C("#7ccf00"), C("#5ea500"), C("#192e03"));
     public static readonly Hue Orange = new("orange", C("#fff7ed"), C("#ffedd4"), C("#ffb86a"), C("#ff6900"), C("#f54900"), C("#441306"));
+
+    /// <summary>Grey with no meaning: an unstarred star, a quiet mark.</summary>
+    public static readonly Hue Neutral = new("neutral", C("#fafafa"), C("#f5f5f5"), C("#d4d4d4"), C("#737373"), C("#525252"), C("#0a0a0a"));
+
+    /// <summary>Delete: the one action that destroys something.</summary>
+    public static readonly Hue Red = new("red", C("#fef2f2"), C("#ffe2e2"), C("#ffa2a2"), C("#fb2c36"), C("#e7000b"), C("#460809"));
 
     /// <summary>Vakage's identity colour (stone-600) — the icon, and nothing else.</summary>
     public static readonly Color Identity = C("#57534d");

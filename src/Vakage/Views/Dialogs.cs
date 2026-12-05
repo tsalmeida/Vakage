@@ -47,9 +47,9 @@ internal static class Dialogs
         var heading = new TextBlock { Text = title };
         heading.Classes.Add("heading");
 
-        // A destructive confirmation is the orange pill, and its way out the
-        // grey one; a positive one is lime, with cancel in orange.
-        var okHue = negative ? "orange" : "lime";
+        // A destructive confirmation is the red pill, as delete is on the site, and
+        // its way out the grey one; a positive one is lime, with cancel in orange.
+        var okHue = negative ? "red" : "lime";
         ok = new Button { Content = ActionIcons.Label(okGlyph, okLabel, okHue) };
         ok.Classes.Add("pill");
         ok.Classes.Add(okHue);

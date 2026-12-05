@@ -62,7 +62,7 @@ internal static class FileContextView
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
 
-        var open = Pill(ActionIcons.Comments, "Open in chat", "indigo");
+        var open = Pill(ActionIcons.Comments, "Open in chat", "purple");
         var close = Pill(ActionIcons.Xmark, "Close", "slate");
         var buttons = new ActionRow();
         buttons.Children.Add(close);
@@ -135,7 +135,7 @@ internal static class FileContextView
             foreach (var reply in ctx.Replies)
             {
                 body.Children.Add(bubble(reply));
-                var go = Pill(ActionIcons.Comments, "Open this reply", "indigo");
+                var go = Pill(ActionIcons.Comments, "Open this reply", "purple");
                 var message = reply;
                 go.Click += (_, _) =>
                 {

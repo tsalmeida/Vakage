@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(name)) return;
         var account = _library.AddAccount(name);
         ReloadAccounts(account.Name);
-        Status($"Account {account.Name} is ready. Import its exported chats with Import export.");
+        Status("");
     }
 
     /// <summary>
@@ -290,21 +290,13 @@ public partial class MainWindow : Window
 
     private void WriteConversationCaption(string query, int shown)
     {
-        if (_account is null)
-        {
-            ConversationsCaption.Text = "Start with a new account (the person button beside Account), one per person whose phone the exports come from. Then import its exported chats.";
-            return;
-        }
-        if (_conversations.Count == 0)
-        {
-            ConversationsCaption.Text = $"No chats in {_account.Name} yet. Export a chat on the phone (Export chat, Include media) and import the zip.";
-            return;
-        }
-        ConversationsCaption.Text = query.Length == 0
-            ? $"{_conversations.Count} in {_account.Name}. Type to narrow the list. Ctrl+click to select several: the same person, or to delete."
+        // A count only when the search narrows the list.
+        ConversationsCaption.Text = _account is null || _conversations.Count == 0 || query.Length == 0
+            ? ""
             : shown == 0
-                ? $"Nothing in {_account.Name} matches \"{query}\"."
-                : $"{shown:N0} of {_conversations.Count:N0} match \"{query}\". Ctrl+click to select several.";
+                ? "No match."
+                : $"{shown:N0} of {_conversations.Count:N0}";
+        ConversationsCaption.IsVisible = ConversationsCaption.Text.Length > 0;
     }
 
     private void OnConversationSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -341,7 +333,7 @@ public partial class MainWindow : Window
         if (selected.Count != 1)
         {
             ChatTitle.Text = selected.Count == 0 ? "" : $"{selected.Count} conversations selected";
-            ChatCaption.Text = selected.Count == 0 ? "" : "Same person ties them together: each history stays apart, readable alone or all together.";
+            ChatCaption.Text = "";
             MessageList.ItemsSource = null;
             _shown = null;
             return;
@@ -364,9 +356,9 @@ public partial class MainWindow : Window
         var showing = _history is { } one ? [one] : c.ChatIds;
         var messages = _library.Messages(showing);
         ChatTitle.Text = c.Title;
-        ChatCaption.Text = $"{_account?.Name}'s archive · {c.MessageCount:N0} messages · {c.First:d MMM yyyy} to {c.Last:d MMM yyyy}" +
-                           (c.IsJoined ? $" · the same person in {c.ChatIds.Count} chat histories" : "") +
-                           (noisy ? " · noisy: its pictures are pruned hard" : "");
+        ChatCaption.Text = $"{c.MessageCount:N0} messages · {c.First:d MMM yyyy} to {c.Last:d MMM yyyy}" +
+                           (c.IsJoined ? $" · {c.ChatIds.Count} chat histories" : "") +
+                           (noisy ? " · noisy" : "");
         _chatTitles = c.IsJoined && _history is null ? chats.ToDictionary(x => x.Id, x => x.Title) : null;
 
         if (c.IsJoined)
@@ -574,12 +566,12 @@ public partial class MainWindow : Window
         {
             ItemsSource = new object[]
             {
-                Item("Mark media important", ActionIcons.Star, "lime", OnMessagesMarkClick, "important"),
-                Item("Mark media irrelevant", ActionIcons.Ban, "orange", OnMessagesMarkClick, "irrelevant"),
+                Item("Mark media important", ActionIcons.Star, "yellow", OnMessagesMarkClick, "important"),
+                Item("Mark media irrelevant", ActionIcons.Ban, "rose", OnMessagesMarkClick, "irrelevant"),
                 new Separator(),
-                Item("Compress media", ActionIcons.Compress, "orange", OnMessagesCompressClick),
+                Item("Compress media", ActionIcons.Compress, "cyan", OnMessagesCompressClick),
                 Item("Delete media", ActionIcons.Eraser, "orange", OnMessagesDeleteMediaClick),
-                Item("Delete messages", ActionIcons.TrashCan, "orange", OnMessagesDeleteClick),
+                Item("Delete messages", ActionIcons.TrashCan, "red", OnMessagesDeleteClick),
             },
         };
     }
@@ -1145,7 +1137,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Status(string text) => Dispatcher.UIThread.Post(() => StatusLine.Text = text);
+    private void Status(string text) => Dispatcher.UIThread.Post(() =>
+    {
+        StatusLine.Text = text;
+        StatusBar.IsVisible = !string.IsNullOrWhiteSpace(text);
+    });
 
     /// <summary>Shown when something in the window failed; the details are in the log.</summary>
     public void ShowError(Exception ex) =>

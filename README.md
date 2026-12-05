@@ -23,6 +23,10 @@ Stone icon (`#57534d`, Tailwind stone-600). A Tekhnexos companion app, C# and Av
 - **Deleting is for good.** A chat deleted in Vakage stays out of later imports; channels (broadcast feeds) are left out of imports.
 - **Made to be continued.** A later backup of the same phone joins on as if the archive had never been cut off: messages are matched by WhatsApp's own ids, times are kept in UTC, and a contact renamed, a chat moved to WhatsApp's new ids, or a computer in another time zone adds nothing twice. Nothing of WhatsApp's own is kept: everything is in Vakage's archive.
 
+## The window
+
+The top bar is a CompanionKit `TopBar` of icons named in their tooltips: Conversations (purple, the colour of chat on the site) and Files (amber) on the left; the account and New account (lime) in the centre; Import (orange), Import folder (yellow) and the library folder (teal) on the right. Marks have one colour each wherever they appear: important is yellow (the site's star), irrelevant rose, documents blue, compress and reduce cyan (automatic work), opening green, a file's context purple. Deleting messages, and every confirmation that destroys something, is red; deleting only the media is orange, because it removes a part. The window explains nothing on screen: a count appears only when search narrows the list, and the status bar only when an action has something to say.
+
 ## Coming
 
 - The other side of the same conversation: your partner's export of a chat with you, read beside yours.

@@ -8,7 +8,8 @@
     Page: white sections with a 2 px light-grey border on a lighter-grey page.
     Type: Roboto; Slab for titles; Condensed where room is short; 12 px floor.
     Pills: grey at rest, light up in their colour on hover, fill in when active.
-    Lime is positive, orange is negative, nothing else is.
+    A button wears the colour its action wears on the site (config/icons.php there):
+    lime creates and saves, orange backs out and removes a part, red deletes the whole.
 
     ===== The area accent =====
 
@@ -84,8 +85,20 @@
           <SolidColorBrush x:Key="TkxSlateActive" Color="#f8fafc" />
           <SolidColorBrush x:Key="TkxOrangeHover" Color="#ffedd4" />
           <SolidColorBrush x:Key="TkxOrangeActive" Color="#fff7ed" />
+          <SolidColorBrush x:Key="TkxRedHover" Color="#ffe2e2" />
+          <SolidColorBrush x:Key="TkxRedActive" Color="#fef2f2" />
+          <SolidColorBrush x:Key="TkxYellowHover" Color="#fef9c2" />
+          <SolidColorBrush x:Key="TkxYellowActive" Color="#fefce8" />
+          <SolidColorBrush x:Key="TkxSkyHover" Color="#dff2fe" />
+          <SolidColorBrush x:Key="TkxSkyActive" Color="#f0f9ff" />
+          <SolidColorBrush x:Key="TkxVioletHover" Color="#ede9fe" />
+          <SolidColorBrush x:Key="TkxVioletActive" Color="#f5f3ff" />
+          <SolidColorBrush x:Key="TkxFuchsiaHover" Color="#fae8ff" />
+          <SolidColorBrush x:Key="TkxFuchsiaActive" Color="#fdf4ff" />
+          <SolidColorBrush x:Key="TkxRoseHover" Color="#ffe4e6" />
+          <SolidColorBrush x:Key="TkxRoseActive" Color="#fff1f2" />
 
-          <!-- Chat-specific: only a conversational surface (Elfwida) uses these.
+          <!-- Chat-specific: only a conversational surface (Vakage) uses these.
                An app without a chat may leave them, unused, where they are. -->
           <SolidColorBrush x:Key="TkxAssistantBubble" Color="#e0e7ff" />
           <SolidColorBrush x:Key="TkxAssistantBubbleBorder" Color="#a3b3ff" />
@@ -131,6 +144,18 @@
           <SolidColorBrush x:Key="TkxSlateActive" Color="#020618" />
           <SolidColorBrush x:Key="TkxOrangeHover" Color="#441306" />
           <SolidColorBrush x:Key="TkxOrangeActive" Color="#441306" />
+          <SolidColorBrush x:Key="TkxRedHover" Color="#460809" />
+          <SolidColorBrush x:Key="TkxRedActive" Color="#460809" />
+          <SolidColorBrush x:Key="TkxYellowHover" Color="#432004" />
+          <SolidColorBrush x:Key="TkxYellowActive" Color="#432004" />
+          <SolidColorBrush x:Key="TkxSkyHover" Color="#052f4a" />
+          <SolidColorBrush x:Key="TkxSkyActive" Color="#052f4a" />
+          <SolidColorBrush x:Key="TkxVioletHover" Color="#2f0d68" />
+          <SolidColorBrush x:Key="TkxVioletActive" Color="#2f0d68" />
+          <SolidColorBrush x:Key="TkxFuchsiaHover" Color="#4b004f" />
+          <SolidColorBrush x:Key="TkxFuchsiaActive" Color="#4b004f" />
+          <SolidColorBrush x:Key="TkxRoseHover" Color="#4d0218" />
+          <SolidColorBrush x:Key="TkxRoseActive" Color="#4d0218" />
 
           <!-- Chat-specific (see the light dictionary above). -->
           <SolidColorBrush x:Key="TkxAssistantBubble" Color="#1e1a4d" />
@@ -170,6 +195,18 @@
       <SolidColorBrush x:Key="TkxSlateDeep" Color="#45556c" />
       <SolidColorBrush x:Key="TkxOrange" Color="#ff6900" />
       <SolidColorBrush x:Key="TkxOrangeDeep" Color="#f54900" />
+      <SolidColorBrush x:Key="TkxRed" Color="#fb2c36" />
+      <SolidColorBrush x:Key="TkxRedDeep" Color="#e7000b" />
+      <SolidColorBrush x:Key="TkxYellow" Color="#f0b100" />
+      <SolidColorBrush x:Key="TkxYellowDeep" Color="#d08700" />
+      <SolidColorBrush x:Key="TkxSky" Color="#00a6f4" />
+      <SolidColorBrush x:Key="TkxSkyDeep" Color="#0084d1" />
+      <SolidColorBrush x:Key="TkxViolet" Color="#8e51ff" />
+      <SolidColorBrush x:Key="TkxVioletDeep" Color="#7f22fe" />
+      <SolidColorBrush x:Key="TkxFuchsia" Color="#e12afb" />
+      <SolidColorBrush x:Key="TkxFuchsiaDeep" Color="#c800de" />
+      <SolidColorBrush x:Key="TkxRose" Color="#ff2056" />
+      <SolidColorBrush x:Key="TkxRoseDeep" Color="#ec003f" />
 
       <FontFamily x:Key="TkxSans">avares://Vakage/Assets/Fonts#Roboto</FontFamily>
       <FontFamily x:Key="TkxSlab">avares://Vakage/Assets/Fonts#Roboto Slab</FontFamily>
@@ -789,6 +826,114 @@
   <Style Selector="Button.pill.orange:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource TkxOrangeActive}" />
     <Setter Property="BorderBrush" Value="{StaticResource TkxOrange}" />
+  </Style>
+
+  <!-- red: delete -->
+  <Style Selector="Button.pill.red:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRedHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxRed}" />
+    <Setter Property="Foreground" Value="{DynamicResource TkxText}" />
+  </Style>
+  <Style Selector="Button.pill.red.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRedActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxRed}" />
+  </Style>
+  <Style Selector="Button.pill.red.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRedHover}" />
+  </Style>
+  <Style Selector="Button.pill.red:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRedActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxRed}" />
+  </Style>
+
+  <!-- yellow -->
+  <Style Selector="Button.pill.yellow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxYellowHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxYellow}" />
+    <Setter Property="Foreground" Value="{DynamicResource TkxText}" />
+  </Style>
+  <Style Selector="Button.pill.yellow.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxYellowActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxYellow}" />
+  </Style>
+  <Style Selector="Button.pill.yellow.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxYellowHover}" />
+  </Style>
+  <Style Selector="Button.pill.yellow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxYellowActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxYellow}" />
+  </Style>
+
+  <!-- sky -->
+  <Style Selector="Button.pill.sky:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxSkyHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxSky}" />
+    <Setter Property="Foreground" Value="{DynamicResource TkxText}" />
+  </Style>
+  <Style Selector="Button.pill.sky.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxSkyActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxSky}" />
+  </Style>
+  <Style Selector="Button.pill.sky.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxSkyHover}" />
+  </Style>
+  <Style Selector="Button.pill.sky:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxSkyActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxSky}" />
+  </Style>
+
+  <!-- violet -->
+  <Style Selector="Button.pill.violet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxVioletHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxViolet}" />
+    <Setter Property="Foreground" Value="{DynamicResource TkxText}" />
+  </Style>
+  <Style Selector="Button.pill.violet.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxVioletActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxViolet}" />
+  </Style>
+  <Style Selector="Button.pill.violet.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxVioletHover}" />
+  </Style>
+  <Style Selector="Button.pill.violet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxVioletActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxViolet}" />
+  </Style>
+
+  <!-- fuchsia -->
+  <Style Selector="Button.pill.fuchsia:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxFuchsiaHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxFuchsia}" />
+    <Setter Property="Foreground" Value="{DynamicResource TkxText}" />
+  </Style>
+  <Style Selector="Button.pill.fuchsia.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxFuchsiaActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxFuchsia}" />
+  </Style>
+  <Style Selector="Button.pill.fuchsia.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxFuchsiaHover}" />
+  </Style>
+  <Style Selector="Button.pill.fuchsia:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxFuchsiaActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxFuchsia}" />
+  </Style>
+
+  <!-- rose -->
+  <Style Selector="Button.pill.rose:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRoseHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxRose}" />
+    <Setter Property="Foreground" Value="{DynamicResource TkxText}" />
+  </Style>
+  <Style Selector="Button.pill.rose.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRoseActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxRose}" />
+  </Style>
+  <Style Selector="Button.pill.rose.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRoseHover}" />
+  </Style>
+  <Style Selector="Button.pill.rose:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TkxRoseActive}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TkxRose}" />
   </Style>
 
   <!-- A quiet text link, in the area accent -->

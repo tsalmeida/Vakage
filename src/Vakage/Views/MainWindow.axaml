@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:design="clr-namespace:Vakage.Design"
+        xmlns:kit="clr-namespace:Tekhnexos.CompanionKit;assembly=CompanionKit"
         x:Class="Vakage.Views.MainWindow"
         Title="Vakage"
         Width="1280" Height="820"
@@ -11,38 +12,41 @@
   <Border Classes="page">
     <DockPanel LastChildFill="True">
 
-      <!-- Whose archive, and bringing exports in. -->
+      <!-- The site's three zones: the two views on the left, whose archive in the
+           centre, bringing exports in and the library folder on the right. -->
       <Border Classes="section bar" DockPanel.Dock="Top" Margin="12,12,12,0">
-        <DockPanel LastChildFill="True">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
-            <Button Classes="pill indigo active" x:Name="ConversationsTab" Click="OnConversationsTabClick">
-              <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Comments}" Text="Conversations" Hue="indigo" />
-            </Button>
-            <Button Classes="pill amber" x:Name="FilesTab" Click="OnFilesTabClick">
-              <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Paperclip}" Text="Files" Hue="amber" />
-            </Button>
-            <Button Classes="pill amber" Click="OnLibraryFolderClick" ToolTip.Tip="Open the library folder">
-              <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.BoxArchive}" Hue="amber" />
-            </Button>
-          </StackPanel>
-          <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Classes="title" Text="Vakage" VerticalAlignment="Center" Margin="4,0,20,0" />
-            <TextBlock Classes="caption" Text="Account" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <ComboBox x:Name="AccountBox" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnAccountChanged" Margin="0,4,8,4" />
-            <Button Classes="pill lime" Click="OnNewAccountClick" Margin="0,4,8,4" ToolTip.Tip="New account: a person whose phone exports come from">
-              <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.UserPlus}" Hue="lime" />
-            </Button>
-            <Button Classes="pill lime" x:Name="ImportFileButton" Click="OnImportFileClick" Margin="0,4,8,4" ToolTip.Tip="Import one or more exported chats (.zip or .txt) into this account">
-              <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FileImport}" Text="Import" Hue="lime" />
-            </Button>
-            <Button Classes="pill lime" x:Name="ImportFolderButton" Click="OnImportFolderClick" Margin="0,4,0,4" ToolTip.Tip="Import an export that was already unzipped into a folder">
-              <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FolderOpen}" Text="Import folder" Hue="lime" />
-            </Button>
-          </WrapPanel>
-        </DockPanel>
+        <kit:TopBar>
+          <Button Classes="pill purple active" x:Name="ConversationsTab" Click="OnConversationsTabClick" Width="40" Padding="0"
+                  ToolTip.Tip="Conversations" AutomationProperties.Name="Conversations">
+            <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Comments}" Hue="purple" />
+          </Button>
+          <Button Classes="pill amber" x:Name="FilesTab" Click="OnFilesTabClick" Width="40" Padding="0"
+                  ToolTip.Tip="Files" AutomationProperties.Name="Files">
+            <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Paperclip}" Hue="amber" />
+          </Button>
+          <ComboBox kit:TopBar.Zone="Center" x:Name="AccountBox" MinWidth="180" VerticalAlignment="Center"
+                    SelectionChanged="OnAccountChanged" AutomationProperties.Name="Account" />
+          <Button kit:TopBar.Zone="Center" Classes="pill lime" Click="OnNewAccountClick" Width="40" Padding="0"
+                  ToolTip.Tip="New account" AutomationProperties.Name="New account">
+            <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.UserPlus}" Hue="lime" />
+          </Button>
+          <Button kit:TopBar.Zone="Right" Classes="pill orange" x:Name="ImportFileButton" Click="OnImportFileClick" Width="40" Padding="0"
+                  ToolTip.Tip="Import" AutomationProperties.Name="Import">
+            <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FileImport}" Hue="orange" />
+          </Button>
+          <Button kit:TopBar.Zone="Right" Classes="pill yellow" x:Name="ImportFolderButton" Click="OnImportFolderClick" Width="40" Padding="0"
+                  ToolTip.Tip="Import folder" AutomationProperties.Name="Import folder">
+            <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FolderOpen}" Hue="yellow" />
+          </Button>
+          <Button kit:TopBar.Zone="Right" Classes="pill teal" Click="OnLibraryFolderClick" Width="40" Padding="0"
+                  ToolTip.Tip="Library folder" AutomationProperties.Name="Library folder">
+            <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.BoxArchive}" Hue="teal" />
+          </Button>
+        </kit:TopBar>
       </Border>
 
-      <Border Classes="section" DockPanel.Dock="Bottom" Margin="12">
+      <!-- Says something only after an action, or when something went wrong. -->
+      <Border x:Name="StatusBar" Classes="section" DockPanel.Dock="Bottom" Margin="12" IsVisible="False">
         <SelectableTextBlock Classes="caption" x:Name="StatusLine" TextWrapping="Wrap" />
       </Border>
 
@@ -53,14 +57,14 @@
           <Border Classes="section" Grid.Column="0" Padding="0">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="16,16,16,8" Spacing="8">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="heading" Text="Conversations" />
-                  <TextBlock Classes="caption" x:Name="ConversationsCaption" TextWrapping="Wrap" />
-                </StackPanel>
-                <Grid ColumnDefinitions="Auto,*">
-                  <TextBlock Grid.Column="0" Classes="caption" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0" />
-                  <TextBox Grid.Column="1" x:Name="ConversationSearch" TextChanged="OnConversationSearchChanged" KeyDown="OnConversationSearchKeyDown" />
-                </Grid>
+                <TextBox x:Name="ConversationSearch" TextChanged="OnConversationSearchChanged" KeyDown="OnConversationSearchKeyDown"
+                         AutomationProperties.Name="Search">
+                  <TextBox.InnerLeftContent>
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.MagnifyingGlass}" Hue="lime"
+                                            Margin="8,0,0,0" IsHitTestVisible="False" />
+                  </TextBox.InnerLeftContent>
+                </TextBox>
+                <TextBlock Classes="caption" x:Name="ConversationsCaption" TextWrapping="Wrap" IsVisible="False" />
               </StackPanel>
               <ListBox x:Name="ConversationList" SelectionMode="Multiple" Margin="8,0,8,8"
                        SelectionChanged="OnConversationSelectionChanged" />
@@ -75,21 +79,21 @@
                   <TextBlock Classes="caption" x:Name="ChatCaption" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
-                  <Button Classes="pill blue" x:Name="JoinButton" Click="OnJoinClick" IsVisible="False"
-                          ToolTip.Tip="These chats are one person: each history stays apart, and can be read alone or all together">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Link}" Text="Same person" Hue="blue" />
+                  <Button Classes="pill blue" x:Name="JoinButton" Click="OnJoinClick" IsVisible="False" Width="40" Padding="0"
+                          ToolTip.Tip="Same person" AutomationProperties.Name="Same person">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Link}" Hue="blue" />
                   </Button>
-                  <Button Classes="pill indigo" x:Name="CalendarButton" Click="OnCalendarClick" IsEnabled="False"
-                          ToolTip.Tip="A calendar of this conversation: each day coloured by how much was said; click a day to go to it">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.CalendarDays}" Text="Calendar" Hue="indigo" />
+                  <Button Classes="pill rose" x:Name="CalendarButton" Click="OnCalendarClick" IsEnabled="False" Width="40" Padding="0"
+                          ToolTip.Tip="Calendar" AutomationProperties.Name="Calendar">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.CalendarDays}" Hue="rose" />
                   </Button>
-                  <Button Classes="pill amber" x:Name="MediaButton" Click="OnMediaClick" IsEnabled="False"
-                          ToolTip.Tip="Every file exchanged in this conversation: pictures, videos, audio, documents">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Paperclip}" Text="Media" Hue="amber" />
+                  <Button Classes="pill amber" x:Name="MediaButton" Click="OnMediaClick" IsEnabled="False" Width="40" Padding="0"
+                          ToolTip.Tip="Media" AutomationProperties.Name="Media">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Paperclip}" Hue="amber" />
                   </Button>
-                  <Button Classes="pill slate" x:Name="SettingsButton" Click="OnChatSettingsClick" IsEnabled="False"
-                          ToolTip.Tip="This conversation's settings: noisy, separate, delete, save as Markdown">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Gear}" Hue="slate" />
+                  <Button Classes="pill yellow" x:Name="SettingsButton" Click="OnChatSettingsClick" IsEnabled="False" Width="40" Padding="0"
+                          ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Gear}" Hue="yellow" />
                   </Button>
                 </StackPanel>
               </Grid>
@@ -99,27 +103,27 @@
               <Border x:Name="SelectionBar" DockPanel.Dock="Top" Classes="section bar" Margin="12,0,12,8" IsVisible="False">
                 <WrapPanel Orientation="Horizontal">
                   <TextBlock x:Name="SelectionCaption" Classes="caption" VerticalAlignment="Center" Margin="4,0,12,0" />
-                  <Button Classes="pill lime" Click="OnMessagesMarkClick" Tag="important" Margin="0,2,8,2"
-                          ToolTip.Tip="Mark the media of these messages important: kept whole, never reduced">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Important" Hue="lime" />
+                  <Button Classes="pill yellow" Click="OnMessagesMarkClick" Tag="important" Margin="0,2,8,2"
+                          ToolTip.Tip="Important">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Important" Hue="yellow" />
                   </Button>
-                  <Button Classes="pill orange" Click="OnMessagesMarkClick" Tag="irrelevant" Margin="0,2,8,2"
-                          ToolTip.Tip="Mark the media of these messages irrelevant">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Irrelevant" Hue="orange" />
+                  <Button Classes="pill rose" Click="OnMessagesMarkClick" Tag="irrelevant" Margin="0,2,8,2"
+                          ToolTip.Tip="Irrelevant">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Irrelevant" Hue="rose" />
                   </Button>
-                  <Button Classes="pill orange" Click="OnMessagesCompressClick" Margin="0,2,8,2"
-                          ToolTip.Tip="Keep a small version of their media: documents become text, pictures a thumbnail (or their words), videos a picture from the middle">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Compress}" Text="Compress" Hue="orange" />
+                  <Button Classes="pill cyan" Click="OnMessagesCompressClick" Margin="0,2,8,2"
+                          ToolTip.Tip="Compress media">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Compress}" Text="Compress" Hue="cyan" />
                   </Button>
                   <Button Classes="pill orange" Click="OnMessagesDeleteMediaClick" Margin="0,2,8,2"
-                          ToolTip.Tip="Delete only their media; the messages stay, with a notice">
+                          ToolTip.Tip="Delete media">
                     <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Eraser}" Text="Delete media" Hue="orange" />
                   </Button>
-                  <Button Classes="pill orange" Click="OnMessagesDeleteClick" Margin="0,2,8,2"
-                          ToolTip.Tip="Delete these messages completely, with their media">
-                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.TrashCan}" Text="Delete" Hue="orange" />
+                  <Button Classes="pill red" Click="OnMessagesDeleteClick" Margin="0,2,8,2"
+                          ToolTip.Tip="Delete messages">
+                    <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.TrashCan}" Text="Delete" Hue="red" />
                   </Button>
-                  <Button Classes="pill slate" Click="OnClearSelectionClick" Margin="0,2,0,2" ToolTip.Tip="Unselect them all">
+                  <Button Classes="pill slate" Click="OnClearSelectionClick" Margin="0,2,0,2" ToolTip.Tip="Unselect">
                     <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Xmark}" Hue="slate" />
                   </Button>
                 </WrapPanel>
@@ -133,85 +137,79 @@
              irrelevant, unsorted), largest first. -->
         <Border x:Name="FilesPanel" Classes="section" Padding="0" IsVisible="False">
           <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,16,16,8">
-              <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                <TextBlock Classes="heading" Text="Files" />
-                <TextBlock Classes="caption" x:Name="FilesCaption" TextWrapping="Wrap" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="pill lime" x:Name="ImportantTab" Click="OnFileListClick" Tag="Important"
-                        ToolTip.Tip="Show only the important files: the precious ones, kept whole">
-                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Important" Hue="lime" />
+            <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="16,16,16,8">
+              <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button Classes="pill yellow" x:Name="ImportantTab" Click="OnFileListClick" Tag="Important"
+                        ToolTip.Tip="Important">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Important" Hue="yellow" />
                 </Button>
-                <Button Classes="pill orange" x:Name="IrrelevantTab" Click="OnFileListClick" Tag="Irrelevant"
-                        ToolTip.Tip="Show the irrelevant files: noise to reduce to a thumbnail or its text">
-                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Irrelevant" Hue="orange" />
+                <Button Classes="pill rose" x:Name="IrrelevantTab" Click="OnFileListClick" Tag="Irrelevant"
+                        ToolTip.Tip="Irrelevant">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Irrelevant" Hue="rose" />
                 </Button>
-                <Button Classes="pill amber" x:Name="DocumentsTab" Click="OnFileListClick" Tag="Documents"
-                        ToolTip.Tip="Show the documents: PDFs, and pictures whose words read as a receipt, a ticket, an ID, a contract…">
-                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FileLines}" Text="Documents" Hue="amber" />
+                <Button Classes="pill blue" x:Name="DocumentsTab" Click="OnFileListClick" Tag="Documents"
+                        ToolTip.Tip="Documents">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FileLines}" Text="Documents" Hue="blue" />
                 </Button>
                 <Button Classes="pill amber" x:Name="UnsortedTab" Click="OnFileListClick" Tag="Unsorted"
-                        ToolTip.Tip="Show the files on neither list yet">
+                        ToolTip.Tip="Unsorted">
                   <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Paperclip}" Text="Unsorted" Hue="amber" />
                 </Button>
-                <Button Classes="pill amber active" x:Name="AllFilesTab" Click="OnFileListClick" Tag="All">
-                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.BoxArchive}" Text="All" Hue="amber" />
+                <Button Classes="pill green active" x:Name="AllFilesTab" Click="OnFileListClick" Tag="All">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.BoxArchive}" Text="All" Hue="green" />
                 </Button>
-              </StackPanel>
-            </Grid>
+              </WrapPanel>
+              <TextBlock Classes="caption" x:Name="FilesCaption" TextWrapping="Wrap" />
+            </StackPanel>
             <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,0,16,8">
-              <ComboBox x:Name="WithBox" MinWidth="220" SelectionChanged="OnFilesFilterChanged" Margin="0,4,8,4"
-                        ToolTip.Tip="Files exchanged with one person (all their chat histories) or in one group" />
+              <ComboBox x:Name="WithBox" MinWidth="220" SelectionChanged="OnFilesFilterChanged" Margin="0,4,8,4" />
               <ComboBox x:Name="TypeBox" MinWidth="140" SelectionChanged="OnFilesFilterChanged" Margin="0,4,8,4" />
               <ComboBox x:Name="OrderBox" MinWidth="160" SelectionChanged="OnFilesFilterChanged" Margin="0,4,16,4" />
               <ComboBox x:Name="SenderModeBox" MinWidth="150" SelectionChanged="OnFilesFilterChanged" Margin="0,4,8,4" />
-              <ComboBox x:Name="SenderBox" MinWidth="220" SelectionChanged="OnFilesFilterChanged" Margin="0,4,16,4"
-                        ToolTip.Tip="Who sent the file. With one chat chosen, only the people in that chat, and only what they sent there" />
-              <Button Classes="pill lime" x:Name="MarkImportantButton" Click="OnMarkClick" Tag="important" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Mark the selected files important: kept whole, never reduced, never deleted with a chat">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Mark important" Hue="lime" />
+              <ComboBox x:Name="SenderBox" MinWidth="220" SelectionChanged="OnFilesFilterChanged" Margin="0,4,16,4" />
+              <Button Classes="pill yellow" x:Name="MarkImportantButton" Click="OnMarkClick" Tag="important" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Mark important">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="Mark important" Hue="yellow" />
               </Button>
-              <Button Classes="pill orange" x:Name="MarkIrrelevantButton" Click="OnMarkClick" Tag="irrelevant" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Mark the selected files irrelevant">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Mark irrelevant" Hue="orange" />
+              <Button Classes="pill rose" x:Name="MarkIrrelevantButton" Click="OnMarkClick" Tag="irrelevant" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Mark irrelevant">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="Mark irrelevant" Hue="rose" />
               </Button>
               <Button Classes="pill slate" x:Name="ClearMarkButton" Click="OnMarkClick" Tag="" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Take your mark off: the file goes back to what Vakage suggests">
+                      ToolTip.Tip="Clear mark">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Eraser}" Text="Clear mark" Hue="slate" />
               </Button>
-              <Button Classes="pill amber" x:Name="OpenFileButton" Click="OnOpenFileClick" IsEnabled="False" Margin="0,4,8,4">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FolderOpen}" Text="Open" Hue="amber" />
+              <Button Classes="pill green" x:Name="OpenFileButton" Click="OnOpenFileClick" IsEnabled="False" Margin="0,4,8,4">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.FolderOpen}" Text="Open" Hue="green" />
               </Button>
-              <Button Classes="pill indigo" x:Name="FileContextButton" Click="OnFileContextClick" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="The ten messages before this file and the ten after, and any message that replies to it">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Comments}" Text="Context" Hue="indigo" />
+              <Button Classes="pill purple" x:Name="FileContextButton" Click="OnFileContextClick" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Context">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Comments}" Text="Context" Hue="purple" />
               </Button>
-              <Button Classes="pill amber" x:Name="SelectPageButton" Click="OnSelectPageClick" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Select every file on this page. Shift+click and Ctrl+click still pick one by one.">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Check}" Text="Select page" Hue="amber" />
+              <Button Classes="pill sky" x:Name="SelectPageButton" Click="OnSelectPageClick" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="Select page">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Check}" Text="Select page" Hue="sky" />
               </Button>
-              <Button Classes="pill lime" x:Name="MarkAllImportantButton" Click="OnMarkAllClick" Tag="important" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Mark every file matching these filters, on every page, important. Asks first.">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="All matching important" Hue="lime" />
+              <Button Classes="pill yellow" x:Name="MarkAllImportantButton" Click="OnMarkAllClick" Tag="important" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="All matching important">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Star}" Text="All matching important" Hue="yellow" />
               </Button>
-              <Button Classes="pill orange" x:Name="MarkAllIrrelevantButton" Click="OnMarkAllClick" Tag="irrelevant" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Mark every file matching these filters, on every page, irrelevant. Asks first.">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="All matching irrelevant" Hue="orange" />
+              <Button Classes="pill rose" x:Name="MarkAllIrrelevantButton" Click="OnMarkAllClick" Tag="irrelevant" IsEnabled="False" Margin="0,4,8,4"
+                      ToolTip.Tip="All matching irrelevant">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Ban}" Text="All matching irrelevant" Hue="rose" />
               </Button>
               <Button Classes="pill slate" x:Name="ClearAllMarksButton" Click="OnMarkAllClick" Tag="" IsEnabled="False" Margin="0,4,8,4"
-                      ToolTip.Tip="Take your mark off every file matching these filters, on every page. Asks first.">
+                      ToolTip.Tip="Clear all matching">
                 <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Eraser}" Text="Clear all matching" Hue="slate" />
               </Button>
-              <Button Classes="pill orange" x:Name="ReduceButton" Click="OnReduceClick" IsVisible="False" Margin="8,4,0,4"
-                      ToolTip.Tip="Keep only the text or a thumbnail of the irrelevant files (the selected ones, or every file matching these filters) and delete the originals">
-                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Compress}" Text="Reduce" Hue="orange" />
+              <Button Classes="pill cyan" x:Name="ReduceButton" Click="OnReduceClick" IsVisible="False" Margin="8,4,0,4"
+                      ToolTip.Tip="Reduce">
+                <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.Compress}" Text="Reduce" Hue="cyan" />
               </Button>
             </WrapPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="16,0,16,8">
               <TextBlock Grid.Column="0" Classes="caption" Text="Standing" VerticalAlignment="Center" Margin="0,0,8,0" />
-              <ComboBox Grid.Column="1" x:Name="StandingBox" HorizontalAlignment="Stretch" SelectionChanged="OnStandingChanged"
-                        ToolTip.Tip="The standings present after the filters above. A question mark is Vakage's suggestion, with its reason." />
+              <ComboBox Grid.Column="1" x:Name="StandingBox" HorizontalAlignment="Stretch" SelectionChanged="OnStandingChanged" />
             </Grid>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="64,96,*,260,180,220,96" Margin="24,0,24,4">
               <TextBlock Grid.Column="1" Classes="columnheader" Text="Size" />
@@ -224,13 +222,13 @@
             <Border DockPanel.Dock="Bottom" Margin="16,4,16,12">
               <WrapPanel Orientation="Horizontal">
                 <Button Classes="pill amber" x:Name="FilePrevButton" Click="OnFilePrevClick" IsEnabled="False" Margin="0,4,8,4"
-                        ToolTip.Tip="The previous page of files">
-                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.ChevronLeft}" Text="Previous" Hue="amber" />
+                        ToolTip.Tip="Previous page">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.ChevronLeft}" Hue="amber" />
                 </Button>
                 <StackPanel x:Name="FilePageNumbers" Orientation="Horizontal" VerticalAlignment="Center" />
                 <Button Classes="pill amber" x:Name="FileNextButton" Click="OnFileNextClick" IsEnabled="False" Margin="0,4,8,4"
-                        ToolTip.Tip="The next page of files">
-                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.ChevronRight}" Text="Next" Hue="amber" />
+                        ToolTip.Tip="Next page">
+                  <design:ActionIconLabel Glyph="{x:Static design:ActionIcons.ChevronRight}" Hue="amber" />
                 </Button>
                 <TextBlock x:Name="FilePageCaption" Classes="caption" VerticalAlignment="Center" Margin="4,4,0,4" />
               </WrapPanel>
